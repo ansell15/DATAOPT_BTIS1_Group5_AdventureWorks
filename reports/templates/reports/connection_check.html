@@ -1,0 +1,14 @@
+<!doctype html>
+<html>
+<head><meta charset="utf-8"><title>AdventureWorks connection check</title>
+<style>body{font-family:Arial,sans-serif;margin:32px}table{border-collapse:collapse}td,th{border:1px solid #ccc;padding:6px 10px}th{background:#eef0f2}</style>
+</head>
+<body>
+<h1>AdventureWorks connection check</h1>
+<p>Connected to AdventureWorks as the read only <b>aw_app</b> login. Sales.SalesOrderHeader has <b>{{ total_orders }}</b> orders.</p>
+<table>
+<tr><th>SalesOrderID</th><th>OrderDate</th><th>TotalDue</th></tr>
+{% for id, date, due in rows %}<tr><td>{{ id }}</td><td>{{ date|date:"Y-m-d" }}</td><td>{{ due|floatformat:2 }}</td></tr>{% endfor %}
+</table>
+</body>
+</html>
