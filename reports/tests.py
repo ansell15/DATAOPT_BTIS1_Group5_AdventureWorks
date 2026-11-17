@@ -1,5 +1,19 @@
-from django.test import SimpleTestCase
+import json
+import os
+from decimal import Decimal
+from io import StringIO
+from unittest.mock import patch
+
+from django.contrib.auth.models import Group, User
+from django.core.management import CommandError, call_command
+from django.db import DatabaseError
+from django.http import HttpResponse
+from django.test import SimpleTestCase, TestCase, override_settings
+from django.urls import include, path
+
 from awreports.routers import AdventureWorksRouter
+from reports.queries import dashboard_data, parse_year, prepared_queries
+from reports.roles import FINANCE_ROLES, user_role, role_required
 
 
 class RouterTests(SimpleTestCase):
@@ -13,3 +27,228 @@ class RouterTests(SimpleTestCase):
 
     def test_app_tables_migrate_on_default(self):
         self.assertIs(self.router.allow_migrate("default", "auth"), True)
+
+
+@role_required(*FINANCE_ROLES)
+def finance_probe(request):
+    return HttpResponse("ok")
+
+
+# Test-only URLs: one view behind the finance rule.
+urlpatterns = [
+    path("accounts/", include("django.contrib.auth.urls")),
+    path("probe/", finance_probe),
+]
+
+
+def make_user(username, role=None, **extra):
+    user = User.objects.create_user(username, password="pw", **extra)
+    if role:
+        user.groups.add(Group.objects.get_or_create(name=role)[0])
+    return user
+
+
+@override_settings(ROOT_URLCONF="reports.tests")
+class RoleRuleTests(TestCase):
+    databases = {"default"}
+
+    def test_anonymous_redirects_to_login(self):
+        response = self.client.get("/probe/")
+        self.assertEqual(response.status_code, 302)
+        self.assertIn("/accounts/login/", response["Location"])
+
+    def test_employee_denied_finance(self):
+        self.client.force_login(make_user("emp", "Employee"))
+        self.assertEqual(self.client.get("/probe/").status_code, 403)
+
+    def test_manager_allowed_finance(self):
+        self.client.force_login(make_user("mgr", "Manager"))
+        self.assertEqual(self.client.get("/probe/").status_code, 200)
+
+    def test_user_without_group_denied(self):
+        self.client.force_login(make_user("nobody"))
+        self.assertEqual(self.client.get("/probe/").status_code, 403)
+
+    def test_superuser_is_administrator(self):
+        self.assertEqual(user_role(make_user("root", is_superuser=True)), "Administrator")
+
+
+class LoginPageTests(TestCase):
+    databases = {"default"}
+
+    def test_login_page_renders(self):
+        response = self.client.get("/accounts/login/")
+        self.assertContains(response, "Sign in")
+
+    def test_wrong_password_stays_on_login(self):
+        make_user("emp", "Employee")
+        response = self.client.post("/accounts/login/", {"username": "emp", "password": "wrong"})
+        self.assertEqual(response.status_code, 200)
+        self.assertFalse(response.wsgi_request.user.is_authenticated)
+
+
+class SeedRolesTests(TestCase):
+    databases = {"default"}
+
+    @patch.dict(os.environ, {"DEMO_PASSWORD": "demo-pass-123"})
+    def test_creates_one_user_per_role(self):
+        call_command("seed_roles", stdout=StringIO())
+        for username, role in [("admin1", "Administrator"), ("manager1", "Manager"),
+                               ("supervisor1", "Supervisor"), ("employee1", "Employee")]:
+            self.assertEqual(user_role(User.objects.get(username=username)), role)
+
+    @patch.dict(os.environ, {"DEMO_PASSWORD": ""})
+    def test_refuses_without_password(self):
+        with self.assertRaises(CommandError):
+            call_command("seed_roles", stdout=StringIO())
+
+
+def fake_section(code):
+    return {"code": code, "title": f"{code} title", "note": "", "columns": ["A"], "rows": [(1,)]}
+
+
+class ModulePageTests(TestCase):
+    databases = {"default"}
+
+    def setUp(self):
+        self.client.force_login(make_user("emp", "Employee"))
+
+    @patch("reports.views.queries.sales_report", return_value=[fake_section(c) for c in ("S1", "S2", "S3")])
+    def test_sales_page_shows_s1_to_s3(self, _):
+        response = self.client.get("/sales/")
+        for code in ("S1", "S2", "S3"):
+            self.assertContains(response, code)
+
+    @patch("reports.views.queries.customer_report", return_value=[fake_section(c) for c in ("C1", "C2", "C3", "C4")])
+    def test_customers_page_shows_c1_to_c4(self, _):
+        response = self.client.get("/customers/")
+        for code in ("C1", "C2", "C3", "C4"):
+            self.assertContains(response, code)
+
+    @patch("reports.views.queries.sales_report", side_effect=DatabaseError("server down"))
+    def test_db_down_returns_503(self, _):
+        response = self.client.get("/sales/")
+        self.assertEqual(response.status_code, 503)
+        self.assertContains(response, "database unavailable", status_code=503)
+
+
+class PreparedQueryTests(SimpleTestCase):
+    def test_parses_rl1_to_rl5(self):
+        codes = [q["code"] for q in prepared_queries("04_revenue_and_loss_samples.sql")]
+        self.assertEqual(codes, ["RL1", "RL2", "RL3", "RL4", "RL5"])
+
+    def test_parses_co1_to_co7(self):
+        queries_ = prepared_queries("05_cost_samples.sql")
+        self.assertEqual([q["code"] for q in queries_], [f"Co{i}" for i in range(1, 8)])
+        self.assertTrue(queries_[0]["sql"].startswith("SELECT"))
+        self.assertIn("planned and actual production costs", queries_[0]["question"])
+
+
+class FinancePageTests(TestCase):
+    databases = {"default"}
+
+    def test_employee_gets_403_on_revenue_loss_by_url(self):
+        self.client.force_login(make_user("emp", "Employee"))
+        self.assertEqual(self.client.get("/revenue-loss/").status_code, 403)
+
+    def test_supervisor_opens_cost(self):
+        self.client.force_login(make_user("sup", "Supervisor"))
+        response = self.client.get("/cost/")
+        self.assertContains(response, "Co7")
+
+
+class ParseYearTests(SimpleTestCase):
+    def test_valid_year(self):
+        self.assertEqual(parse_year("2013"), 2013)
+
+    def test_bad_values_mean_all_years(self):
+        for value in ("abc", "1999", "", None):
+            self.assertIsNone(parse_year(value))
+
+
+class DashboardDataTests(SimpleTestCase):
+    def test_values_are_json_safe_floats(self):
+        rows = {
+            "totals": (["Orders", "Sales"], [(10, Decimal("100.50"))]),
+            "monthly": (["Y", "M", "Channel", "Sales"], [(2013, 1, "Online", Decimal("1.25"))]),
+            "categories": (["Category", "Sales"], [("Bikes", Decimal("9.99"))]),
+            "types": (["Type", "Sales"], [("Store", Decimal("3.00"))]),
+        }
+        with patch("reports.queries.run", side_effect=list(rows.values())):
+            data = dashboard_data(2013)
+        self.assertEqual(data["total_sales"], 100.5)
+        self.assertEqual(data["orders"], 10)
+        self.assertEqual(data["monthly"], {"labels": ["2013-01"], "online": [1.25], "reseller": [0.0]})
+        self.assertEqual(data["categories"], {"labels": ["Bikes"], "sales": [9.99]})
+        self.assertEqual(data["customer_types"], {"labels": ["Store"], "sales": [3.0]})
+        json.dumps(data)
+
+    def test_year_is_passed_as_parameter(self):
+        results = [([], [(0, None)]), ([], []), ([], []), ([], [])]
+        with patch("reports.queries.run", side_effect=results) as run:
+            dashboard_data(2012)
+        self.assertTrue(all(call.args[1] == [2012] for call in run.call_args_list))
+
+
+EMPTY_DASHBOARD = {"total_sales": 0.0, "orders": 0, "monthly": {"labels": [], "online": [], "reseller": []},
+                   "categories": {"labels": [], "sales": []}, "customer_types": {"labels": [], "sales": []}}
+
+
+class DashboardPageTests(TestCase):
+    databases = {"default"}
+
+    def setUp(self):
+        self.client.force_login(make_user("emp", "Employee"))
+
+    @patch("reports.views.queries.dashboard_data", return_value=EMPTY_DASHBOARD)
+    def test_dashboard_passes_year_to_query(self, data):
+        self.client.get("/?year=2013")
+        data.assert_called_once_with(2013)
+
+    @patch("reports.views.queries.dashboard_data", return_value=EMPTY_DASHBOARD)
+    def test_dashboard_bad_year_shows_all_years(self, data):
+        response = self.client.get("/?year=abc")
+        self.assertEqual(response.status_code, 200)
+        data.assert_called_once_with(None)
+
+
+class DeniedPageTests(TestCase):
+    databases = {"default"}
+
+    def test_403_page_names_the_role(self):
+        self.client.force_login(make_user("emp", "Employee"))
+        response = self.client.get("/cost/")
+        self.assertContains(response, "Employee", status_code=403)
+        self.assertContains(response, "checked on the server", status_code=403)
+
+
+class EveryRouteProtectedTests(TestCase):
+    databases = {"default"}
+    ROUTES = ["/", "/sales/", "/customers/", "/revenue-loss/", "/cost/", "/connection-check/"]
+
+    def test_anonymous_redirected_to_login(self):
+        for url in self.ROUTES:
+            response = self.client.get(url)
+            self.assertEqual(response.status_code, 302, url)
+            self.assertIn("/accounts/login/", response["Location"], url)
+
+    def test_user_without_group_denied(self):
+        self.client.force_login(make_user("nobody"))
+        for url in self.ROUTES:
+            self.assertEqual(self.client.get(url).status_code, 403, url)
+
+
+class AdminAccessTests(TestCase):
+    databases = {"default"}
+
+    @patch.dict(os.environ, {"DEMO_PASSWORD": "demo-pass-123"})
+    def test_admin1_can_open_user_management(self):
+        call_command("seed_roles", stdout=StringIO())
+        self.client.force_login(User.objects.get(username="admin1"))
+        self.assertEqual(self.client.get("/admin/auth/user/").status_code, 200)
+
+    @patch.dict(os.environ, {"DEMO_PASSWORD": "demo-pass-123"})
+    def test_manager1_cannot_open_user_management(self):
+        call_command("seed_roles", stdout=StringIO())
+        self.client.force_login(User.objects.get(username="manager1"))
+        self.assertNotEqual(self.client.get("/admin/auth/user/").status_code, 200)

@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{% block title %}AdventureWorks Reports{% endblock %} · Group 5</title>
+<style>
+  body{margin:0;font-family:Arial,sans-serif;color:#1f2933;background:#f5f7fa;display:flex;min-height:100vh}
+  nav{width:210px;background:#1f2a44;color:#fff;padding:20px 0;flex-shrink:0}
+  nav .brand{font-weight:bold;padding:0 20px 16px;font-size:15px}
+  nav a{display:block;color:#cfd8e3;text-decoration:none;padding:9px 20px}
+  nav a:hover,nav a.active{background:#2f3d5e;color:#fff}
+  nav .who{padding:16px 20px;font-size:13px;color:#9aa5b1}
+  nav form button{margin:0 20px;background:none;border:1px solid #9aa5b1;color:#cfd8e3;padding:5px 10px;cursor:pointer}
+  main{flex:1;padding:24px 32px;min-width:0}
+  h1{margin-top:0}
+  .note{color:#52606d;font-size:14px}
+  .card{background:#fff;border:1px solid #e4e7eb;border-radius:6px;padding:16px 20px;margin-bottom:20px}
+  .table-wrap{overflow-x:auto}
+  table{border-collapse:collapse;font-size:14px}
+  td,th{border:1px solid #e4e7eb;padding:6px 10px;text-align:left}
+  th{background:#eef0f2}
+  td.num{text-align:right}
+</style>
+{% block head %}{% endblock %}
+</head>
+<body>
+{% if user.is_authenticated %}
+<nav>
+  <div class="brand">AdventureWorks Reports</div>
+  <a href="/">Dashboard</a>
+  <a href="/sales/">Sales</a>
+  <a href="/customers/">Customer Profile</a>
+  {% if can_view_finance %}
+  <a href="/revenue-loss/">Revenue and Loss</a>
+  <a href="/cost/">Cost</a>
+  {% endif %}
+  {% if role == "Administrator" %}<a href="/admin/">User Management</a>{% endif %}
+  <div class="who">{{ user.username }} · {{ role|default:"no role" }}</div>
+  <form method="post" action="{% url 'logout' %}">{% csrf_token %}<button type="submit">Log out</button></form>
+</nav>
+{% endif %}
+<main>{% block content %}{% endblock %}</main>
+</body>
+</html>

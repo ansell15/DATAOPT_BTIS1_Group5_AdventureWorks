@@ -1,0 +1,16 @@
+{% extends "base.html" %}
+{% block title %}Sign in{% endblock %}
+{% block content %}
+<div class="card" style="max-width:340px;margin:60px auto">
+  <h1>Sign in</h1>
+  <p class="note">AdventureWorks Data Analytics and Reporting System</p>
+  {% if form.errors %}<p style="color:#b42318">Wrong username or password.</p>{% endif %}
+  <form method="post">
+    {% csrf_token %}
+    <p><label>Username<br>{{ form.username }}</label></p>
+    <p><label>Password<br>{{ form.password }}</label></p>
+    <input type="hidden" name="next" value="{{ next }}">
+    <button type="submit">Sign in</button>
+  </form>
+</div>
+{% endblock %}

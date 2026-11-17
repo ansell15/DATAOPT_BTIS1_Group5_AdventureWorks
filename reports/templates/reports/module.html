@@ -1,0 +1,16 @@
+{% extends "base.html" %}
+{% block title %}{{ heading }}{% endblock %}
+{% block content %}
+<h1>{{ heading }}</h1>
+<p class="note">Live from AdventureWorks2019 through the read only aw_app login. All amounts in USD as stored.</p>
+{% for s in sections %}
+<div class="card">
+  <h2>{{ s.code }} · {{ s.title }}</h2>
+  <p class="note">{{ s.note }}</p>
+  <div class="table-wrap"><table>
+    <tr>{% for c in s.columns %}<th>{{ c }}</th>{% endfor %}</tr>
+    {% for row in s.rows %}<tr>{% for v in row %}<td>{{ v|default_if_none:"" }}</td>{% endfor %}</tr>{% endfor %}
+  </table></div>
+</div>
+{% endfor %}
+{% endblock %}
