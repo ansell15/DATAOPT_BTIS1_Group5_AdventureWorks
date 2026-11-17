@@ -1,8 +1,57 @@
-from django.db import DatabaseError, connections
+from datetime import date
+from decimal import Decimal
+
+# Error, not DatabaseError: a wrong aw_app password raises InterfaceError, which isn't a DatabaseError.
+from django.db import Error, connections
 from django.shortcuts import render
 
 from reports import queries
 from reports.roles import FINANCE_ROLES, ROLES, role_required
+
+
+def usd_compact(value):
+    """$109.85M style, for the KPI cards and bar labels."""
+    for size, suffix, digits in ((1e9, "B", 2), (1e6, "M", 2), (1e3, "K", 1)):
+        if value >= size:
+            return f"${value / size:,.{digits}f}{suffix}"
+    return f"${value:,.0f}"
+
+
+def bars(labels, values):
+    """Rows for an HTML bar chart: amount, share of the total, and width relative to the largest bar."""
+    total, top = sum(values), max(values, default=0)
+    return [{"label": label, "amount": usd_compact(value),
+             "share": f"{value / total * 100 if total else 0:.1f}%",
+             "width": round(value / top * 100, 1) if top else 0.0}
+            for label, value in zip(labels, values)]
+
+
+def _is_number(value):
+    return isinstance(value, (int, float, Decimal)) and not isinstance(value, bool)
+
+
+def table(columns, rows):
+    """A query result ready to print: amounts to 2 decimals, separators on big counts, numbers flagged for right alignment."""
+    numeric, grouped = [], []
+    for i in range(len(columns)):
+        values = [row[i] for row in rows if row[i] is not None]
+        numeric.append(bool(values) and _is_number(values[0]))
+        # Years and IDs stay plain (2013, not 2,013); a count column that reaches 10,000 gets separators.
+        grouped.append(max((v for v in values if isinstance(v, int) and _is_number(v)), default=0) >= 10_000)
+
+    def cell(value, i):
+        if value is None:
+            return ""
+        if isinstance(value, (Decimal, float)):
+            return f"{value:,.2f}"
+        if _is_number(value):
+            return f"{value:,}" if grouped[i] else str(value)
+        if isinstance(value, date):
+            return value.isoformat()
+        return str(value)
+
+    return {"head": list(zip(columns, numeric)),
+            "rows": [[(cell(v, i), numeric[i]) for i, v in enumerate(row)] for row in rows]}
 
 
 @role_required(*ROLES)
@@ -17,7 +66,7 @@ def connection_check(request):
                 "FROM Sales.SalesOrderHeader ORDER BY SalesOrderID"
             )
             rows = cursor.fetchall()
-    except DatabaseError:
+    except Error:
         return render(request, "reports/db_error.html", status=503)
     return render(request, "reports/connection_check.html", {"total_orders": total_orders, "rows": rows})
 
@@ -27,7 +76,7 @@ def dashboard(request):
     year = queries.parse_year(request.GET.get("year"))
     try:
         data = queries.dashboard_data(year)
-    except DatabaseError:
+    except Error:
         return render(request, "reports/db_error.html", status=503)
     return render(request, "reports/dashboard.html", {"data": data, "year": year, "years": queries.YEARS})
 
@@ -35,7 +84,7 @@ def dashboard(request):
 def _module(request, heading, report):
     try:
         sections = report()
-    except DatabaseError:
+    except Error:
         return render(request, "reports/db_error.html", status=503)
     return render(request, "reports/module.html", {"heading": heading, "sections": sections})
 

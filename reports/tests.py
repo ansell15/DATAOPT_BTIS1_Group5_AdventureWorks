@@ -6,7 +6,7 @@ from unittest.mock import patch
 
 from django.contrib.auth.models import Group, User
 from django.core.management import CommandError, call_command
-from django.db import DatabaseError
+from django.db import DatabaseError, InterfaceError
 from django.http import HttpResponse
 from django.test import SimpleTestCase, TestCase, override_settings
 from django.urls import include, path
@@ -14,6 +14,7 @@ from django.urls import include, path
 from awreports.routers import AdventureWorksRouter
 from reports.queries import dashboard_data, parse_year, prepared_queries
 from reports.roles import FINANCE_ROLES, user_role, role_required
+from reports.views import bars, table, usd_compact
 
 
 class RouterTests(SimpleTestCase):
@@ -131,6 +132,12 @@ class ModulePageTests(TestCase):
         self.assertEqual(response.status_code, 503)
         self.assertContains(response, "database unavailable", status_code=503)
 
+    # A wrong aw_app password raises InterfaceError, which is not a DatabaseError.
+    @patch("reports.views.queries.sales_report", side_effect=InterfaceError("Login failed for user"))
+    def test_login_failure_shows_friendly_503(self, _):
+        response = self.client.get("/sales/")
+        self.assertContains(response, "database unavailable", status_code=503)
+
 
 class PreparedQueryTests(SimpleTestCase):
     def test_parses_rl1_to_rl5(self):
@@ -155,6 +162,34 @@ class FinancePageTests(TestCase):
         self.client.force_login(make_user("sup", "Supervisor"))
         response = self.client.get("/cost/")
         self.assertContains(response, "Co7")
+
+
+class PresentationHelperTests(SimpleTestCase):
+    def test_usd_compact(self):
+        self.assertEqual(usd_compact(109846381.4), "$109.85M")
+        self.assertEqual(usd_compact(1_250_000_000), "$1.25B")
+        self.assertEqual(usd_compact(20400.0), "$20.4K")
+        self.assertEqual(usd_compact(950.0), "$950")
+
+    def test_bars_share_and_width(self):
+        rows = bars(["Bikes", "Components"], [75.0, 25.0])
+        self.assertEqual([r["share"] for r in rows], ["75.0%", "25.0%"])
+        self.assertEqual([r["width"] for r in rows], [100.0, 33.3])
+        self.assertEqual(rows[0]["amount"], "$75")
+
+    def test_bars_all_zero(self):
+        self.assertEqual(bars(["A"], [0.0])[0]["share"], "0.0%")
+
+    def test_table_formats_and_aligns(self):
+        t = table(["OrderYear", "Orders", "SalesAmount", "Name"],
+                  [(2013, 12345, Decimal("1234.5"), "x"), (2014, 5, Decimal("2"), None)])
+        self.assertEqual(t["head"], [("OrderYear", True), ("Orders", True), ("SalesAmount", True), ("Name", False)])
+        self.assertEqual(t["rows"][0], [("2013", True), ("12,345", True), ("1,234.50", True), ("x", False)])
+        self.assertEqual(t["rows"][1], [("2014", True), ("5", True), ("2.00", True), ("", False)])
+
+    def test_table_numeric_check_skips_none(self):
+        t = table(["Territory", "Orders"], [(None, 3), ("Canada", 4)])
+        self.assertEqual(t["head"], [("Territory", False), ("Orders", True)])
 
 
 class ParseYearTests(SimpleTestCase):
@@ -210,6 +245,10 @@ class DashboardPageTests(TestCase):
         response = self.client.get("/?year=abc")
         self.assertEqual(response.status_code, 200)
         data.assert_called_once_with(None)
+
+    @patch("reports.views.queries.dashboard_data", side_effect=InterfaceError("Login failed for user"))
+    def test_dashboard_db_error_is_503(self, _):
+        self.assertContains(self.client.get("/"), "database unavailable", status_code=503)
 
 
 class DeniedPageTests(TestCase):
