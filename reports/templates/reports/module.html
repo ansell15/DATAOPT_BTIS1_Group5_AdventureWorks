@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 {% block title %}{{ heading }}{% endblock %}
-{% block header %}
+{% block band %}
 <div class="page-head">
   <div><h1>{{ heading }}</h1><p class="sub">Live from AdventureWorks2019 through the read-only aw_app login · amounts in USD as stored</p></div>
   <nav class="pills" aria-label="Queries on this page">{% for s in sections %}<a class="pill" href="#{{ s.code }}">{{ s.code }}</a>{% endfor %}</nav>

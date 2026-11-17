@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 {% block title %}{{ heading }}{% endblock %}
-{% block header %}
+{% block band %}
 <div class="page-head">
   <div><h1>{{ heading }}</h1><p class="sub">Prepared queries for this module · shown, not run, in Progress Report 2</p></div>
   <nav class="pills" aria-label="Queries on this page">{% for q in prepared %}<a class="pill" href="#{{ q.code }}">{{ q.code }}</a>{% endfor %}</nav>

@@ -1,23 +1,19 @@
 {% extends "base.html" %}
 {% block title %}Connection check{% endblock %}
-{% block header %}
-<div class="page-head">
-  <div><h1>Connection check</h1><p class="sub">Proof that Django reads AdventureWorks2019 through the read-only aw_app login.</p></div>
+{% block band %}
+<div class="band-row">
+  <div><h1>Connection check</h1><p class="band-sub">Proof that Django reads AdventureWorks2019 through the read-only aw_app login</p></div>
 </div>
 {% endblock %}
 {% block content %}
-<div class="kpis">
-  <div class="card kpi">
-    <div class="kpi-label"><span class="kpi-icon">{% include "reports/icon.html" with name="database" %}</span>Orders in Sales.SalesOrderHeader</div>
-    <div class="kpi-value">{{ total_orders|floatformat:"0g" }}</div>
-    <div class="kpi-sub">Connected as the read-only aw_app login</div>
-  </div>
-</div>
-<div class="card">
+<section class="card kpi-strip" aria-label="Connection">
+  <div class="kpi"><p class="kpi-label">Orders in Sales.SalesOrderHeader</p><p class="kpi-value">{{ total_orders|floatformat:"0g" }}</p><p class="kpi-sub">Read live as the aw_app login</p></div>
+</section>
+<section class="card">
   <div class="card-head"><div><h2>First 10 orders</h2><p>SELECT TOP 10 SalesOrderID, OrderDate, TotalDue FROM Sales.SalesOrderHeader</p></div></div>
-  <div class="table-wrap"><table>
+  <div class="table-wrap"><table class="data">
     <thead><tr><th class="num">SalesOrderID</th><th>OrderDate</th><th class="num">TotalDue</th></tr></thead>
     <tbody>{% for id, date, due in rows %}<tr><td class="num">{{ id }}</td><td>{{ date|date:"Y-m-d" }}</td><td class="num">{{ due|floatformat:"2g" }}</td></tr>{% endfor %}</tbody>
   </table></div>
-</div>
+</section>
 {% endblock %}

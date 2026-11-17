@@ -5,6 +5,7 @@ from io import StringIO
 from unittest.mock import patch
 
 from django.contrib.auth.models import Group, User
+from django.contrib.staticfiles import finders
 from django.core.management import CommandError, call_command
 from django.db import DatabaseError, InterfaceError
 from django.http import HttpResponse
@@ -79,8 +80,12 @@ class LoginPageTests(TestCase):
         response = self.client.get("/accounts/login/")
         self.assertContains(response, "Sign in")
 
-    def test_login_page_has_no_sidebar(self):
-        self.assertNotContains(self.client.get("/accounts/login/"), 'class="sidebar"')
+    def test_login_page_has_no_top_bar(self):
+        self.assertNotContains(self.client.get("/accounts/login/"), 'class="topbar"')
+
+    def test_font_is_bundled(self):
+        # The demo runs offline, so the font must ship with the app.
+        self.assertIsNotNone(finders.find("reports/fonts/plus-jakarta-sans-latin-wght-normal.woff2"))
 
     def test_wrong_password_stays_on_login(self):
         make_user("emp", "Employee")
@@ -143,8 +148,9 @@ class ModulePageTests(TestCase):
         self.assertContains(response, '<td class="num">2013</td>', html=True)
 
     @patch("reports.views.queries.sales_report", return_value=[fake_section("S1")])
-    def test_current_page_is_marked_in_sidebar(self, _):
+    def test_current_page_is_marked_in_top_bar(self, _):
         html = self.client.get("/sales/").content.decode()
+        self.assertIn('class="topbar"', html)
         self.assertRegex(html, r'href="/sales/"[^>]*aria-current="page"')
         self.assertEqual(html.count('aria-current="page"'), 1)
         self.assertIn("reports/app.css", html)

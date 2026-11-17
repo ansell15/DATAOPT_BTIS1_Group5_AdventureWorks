@@ -4,41 +4,39 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{% block title %}AdventureWorks Reports{% endblock %} · Group 5</title>
+<link rel="preload" href="{% static 'reports/fonts/plus-jakarta-sans-latin-wght-normal.woff2' %}" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="{% static 'reports/app.css' %}">
 {% block head %}{% endblock %}
 </head>
-<body{% if user.is_authenticated %} class="with-sidebar"{% endif %}>
+<body{% if user.is_authenticated %} class="app"{% endif %}>
 {% if user.is_authenticated %}
 {% with page=request.resolver_match.url_name %}
-<nav class="sidebar" aria-label="Main">
-  <div class="brand"><span class="brand-mark" aria-hidden="true">AW</span><span>AdventureWorks<small>Reports · Group 5</small></span></div>
-  <div class="nav-label">Reports</div>
-  <a class="nav-link" href="{% url 'dashboard' %}"{% if page == "dashboard" %} aria-current="page"{% endif %}>{% include "reports/icon.html" with name="dashboard" %}Dashboard</a>
-  <a class="nav-link" href="{% url 'sales' %}"{% if page == "sales" %} aria-current="page"{% endif %}>{% include "reports/icon.html" with name="sales" %}Sales</a>
-  <a class="nav-link" href="{% url 'customers' %}"{% if page == "customers" %} aria-current="page"{% endif %}>{% include "reports/icon.html" with name="customers" %}Customer Profile</a>
-  {% if can_view_finance %}
-  <div class="nav-label">Finance</div>
-  <a class="nav-link" href="{% url 'revenue_loss' %}"{% if page == "revenue_loss" %} aria-current="page"{% endif %}>{% include "reports/icon.html" with name="revenue" %}Revenue and Loss</a>
-  <a class="nav-link" href="{% url 'cost' %}"{% if page == "cost" %} aria-current="page"{% endif %}>{% include "reports/icon.html" with name="cost" %}Cost</a>
-  {% endif %}
-  {% if role == "Administrator" %}
-  <div class="nav-label">Admin</div>
-  <a class="nav-link" href="{% url 'admin:index' %}">{% include "reports/icon.html" with name="users" %}User Management</a>
-  {% endif %}
-  <div class="sidebar-foot">
-    <div class="user">
-      <span class="avatar" aria-hidden="true">{{ user.username|slice:":2"|upper }}</span>
-      <div><div class="user-name">{{ user.username }}</div><div class="user-role">{{ role|default:"No role" }}</div></div>
+<header class="topbar">
+  <div class="wrap">
+    <div class="bar">
+      <a class="brand" href="{% url 'dashboard' %}"><span class="brand-mark" aria-hidden="true">AW</span>AdventureWorks</a>
+      <nav class="mainnav" aria-label="Main">
+        <a href="{% url 'dashboard' %}"{% if page == "dashboard" %} aria-current="page"{% endif %}>Dashboard</a>
+        <a href="{% url 'sales' %}"{% if page == "sales" %} aria-current="page"{% endif %}>Sales</a>
+        <a href="{% url 'customers' %}"{% if page == "customers" %} aria-current="page"{% endif %}>Customer Profile</a>
+        {% if can_view_finance %}
+        <a href="{% url 'revenue_loss' %}"{% if page == "revenue_loss" %} aria-current="page"{% endif %}>Revenue and Loss</a>
+        <a href="{% url 'cost' %}"{% if page == "cost" %} aria-current="page"{% endif %}>Cost</a>
+        {% endif %}
+        {% if role == "Administrator" %}<a href="{% url 'admin:index' %}">User Management</a>{% endif %}
+      </nav>
+      <div class="account">
+        <span class="avatar" aria-hidden="true">{{ user.username|slice:":2"|upper }}</span>
+        <span class="who"><b>{{ user.username }}</b><small>{{ role|default:"No role" }}</small></span>
+        <form method="post" action="{% url 'logout' %}">{% csrf_token %}<button class="icon-btn" type="submit" aria-label="Log out" title="Log out">{% include "reports/icon.html" with name="logout" %}</button></form>
+      </div>
     </div>
-    <form method="post" action="{% url 'logout' %}">{% csrf_token %}
-      <button class="btn btn-ghost btn-block" type="submit">{% include "reports/icon.html" with name="logout" %}Log out</button>
-    </form>
+    <div class="band">{% block band %}{% endblock %}</div>
   </div>
-</nav>
+</header>
 {% endwith %}
 {% endif %}
-<main class="main">
-{% block header %}{% endblock %}
+<main class="page{% if user.is_authenticated %} wrap{% endif %}">
 {% block content %}{% endblock %}
 </main>
 </body>
