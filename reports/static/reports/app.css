@@ -65,6 +65,7 @@ a, button { cursor: pointer; }
 /* Cards */
 .card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); box-shadow: var(--shadow);
   padding: 20px 22px; margin-bottom: 20px; }
+section.card { scroll-margin-top: 20px; }
 .card-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; margin-bottom: 16px; }
 .card-head h2 { margin: 0; font-size: 15px; font-weight: 600; }
 .card-head p { margin: 4px 0 0; color: var(--muted); font-size: 13px; }

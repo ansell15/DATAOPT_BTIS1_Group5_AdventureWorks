@@ -133,6 +133,15 @@ class ModulePageTests(TestCase):
         self.assertEqual(response.status_code, 503)
         self.assertContains(response, "database unavailable", status_code=503)
 
+    @patch("reports.views.queries.sales_report", return_value=[
+        {"code": "S1", "title": "t", "note": "", "columns": ["OrderYear", "Orders", "SalesAmount"],
+         "rows": [(2013, 12345, Decimal("1234.5"))]}])
+    def test_tables_format_numbers(self, _):
+        response = self.client.get("/sales/")
+        self.assertContains(response, '<td class="num">12,345</td>', html=True)
+        self.assertContains(response, '<td class="num">1,234.50</td>', html=True)
+        self.assertContains(response, '<td class="num">2013</td>', html=True)
+
     @patch("reports.views.queries.sales_report", return_value=[fake_section("S1")])
     def test_current_page_is_marked_in_sidebar(self, _):
         html = self.client.get("/sales/").content.decode()
@@ -194,6 +203,10 @@ class PresentationHelperTests(SimpleTestCase):
         self.assertEqual(t["head"], [("OrderYear", True), ("Orders", True), ("SalesAmount", True), ("Name", False)])
         self.assertEqual(t["rows"][0], [("2013", True), ("12,345", True), ("1,234.50", True), ("x", False)])
         self.assertEqual(t["rows"][1], [("2014", True), ("5", True), ("2.00", True), ("", False)])
+
+    def test_table_counts_get_separators_years_and_ids_do_not(self):
+        t = table(["Orders", "OrderYear", "OrderMonth", "SalesPersonID"], [(1600, 2013, 12, 1001)])
+        self.assertEqual([text for text, _ in t["rows"][0]], ["1,600", "2013", "12", "1001"])
 
     def test_table_numeric_check_skips_none(self):
         t = table(["Territory", "Orders"], [(None, 3), ("Canada", 4)])

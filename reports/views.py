@@ -34,12 +34,12 @@ def _is_number(value):
 
 def table(columns, rows):
     """A query result ready to print: amounts to 2 decimals, separators on big counts, numbers flagged for right alignment."""
-    numeric, grouped = [], []
+    numeric = []
     for i in range(len(columns)):
         values = [row[i] for row in rows if row[i] is not None]
         numeric.append(bool(values) and _is_number(values[0]))
-        # Years and IDs stay plain (2013, not 2,013); a count column that reaches 10,000 gets separators.
-        grouped.append(max((v for v in values if isinstance(v, int) and _is_number(v)), default=0) >= 10_000)
+    # Counts get separators; years, months and IDs stay plain (2013, not 2,013).
+    grouped = [not name.endswith(("Year", "Month", "ID")) for name in columns]
 
     def cell(value, i):
         if value is None:
@@ -96,6 +96,8 @@ def _module(request, heading, report):
         sections = report()
     except Error:
         return render(request, "reports/db_error.html", status=503)
+    for s in sections:
+        s["table"] = table(s["columns"], s["rows"])
     return render(request, "reports/module.html", {"heading": heading, "sections": sections})
 
 
