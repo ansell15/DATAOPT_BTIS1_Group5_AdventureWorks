@@ -115,7 +115,12 @@ th.num, td.num { text-align: right; }
 
 /* Split bar (customer type) */
 .split { display: flex; gap: 2px; height: 28px; margin-top: 4px; }
-.split-part { display: flex; align-items: center; min-width: 2px; padding: 0 10px; border-radius: 4px; color: #fff; font-size: 12.5px; font-weight: 600; white-space: nowrap; }
+.split-part { display: flex; align-items: center; min-width: 2px; padding: 0 10px; border-radius: 4px; font-size: 12.5px; font-weight: 600; white-space: nowrap; }
+/* Text on a fill takes white or near-black, whichever contrasts more with that fill. */
+.split-part.individual { background: var(--accent); color: #fff; }
+.split-part.store { background: var(--orange); color: #111827; }
+.key.online, .key.individual { background: var(--accent); }
+.key.reseller, .key.store { background: var(--orange); }
 .legend { display: grid; gap: 10px; margin: 18px 0 0; padding: 0; list-style: none; }
 .legend li { display: flex; align-items: center; gap: 10px; }
 .legend .amt { margin-left: auto; font-variant-numeric: tabular-nums; }

@@ -20,10 +20,12 @@ def usd_compact(value):
 def bars(labels, values):
     """Rows for an HTML bar chart: amount, share of the total, and width relative to the largest bar."""
     total, top = sum(values), max(values, default=0)
-    return [{"label": label, "amount": usd_compact(value),
-             "share": f"{value / total * 100 if total else 0:.1f}%",
-             "width": round(value / top * 100, 1) if top else 0.0}
-            for label, value in zip(labels, values)]
+    rows = []
+    for label, value in zip(labels, values):
+        pct = round(value / total * 100, 1) if total else 0.0
+        rows.append({"label": label, "amount": usd_compact(value), "pct": pct, "share": f"{pct:.1f}%",
+                     "width": round(value / top * 100, 1) if top else 0.0})
+    return rows
 
 
 def _is_number(value):
@@ -78,7 +80,15 @@ def dashboard(request):
         data = queries.dashboard_data(year)
     except Error:
         return render(request, "reports/db_error.html", status=503)
-    return render(request, "reports/dashboard.html", {"data": data, "year": year, "years": queries.YEARS})
+    total, orders = data["total_sales"], data["orders"]
+    types = sorted(zip(data["customer_types"]["labels"], data["customer_types"]["sales"]), key=lambda t: -t[1])
+    return render(request, "reports/dashboard.html", {
+        "data": data, "year": year, "years": queries.YEARS,
+        "total_short": usd_compact(total),
+        "avg_order": f"${total / orders:,.2f}" if orders else "—",
+        "categories": bars(data["categories"]["labels"], data["categories"]["sales"]),
+        "types": bars([t for t, _ in types], [v for _, v in types]),
+    })
 
 
 def _module(request, heading, report):

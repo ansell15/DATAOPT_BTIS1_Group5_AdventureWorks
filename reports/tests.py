@@ -235,6 +235,9 @@ class DashboardDataTests(SimpleTestCase):
 
 EMPTY_DASHBOARD = {"total_sales": 0.0, "orders": 0, "monthly": {"labels": [], "online": [], "reseller": []},
                    "categories": {"labels": [], "sales": []}, "customer_types": {"labels": [], "sales": []}}
+REAL_DASHBOARD = {**EMPTY_DASHBOARD, "orders": 31465, "total_sales": 109846381.4,
+                  "categories": {"labels": ["Bikes", "Components"], "sales": [94651172.7, 15195208.7]},
+                  "customer_types": {"labels": ["Individual", "Store"], "sales": [29358677.22, 80487704.18]}}
 
 
 class DashboardPageTests(TestCase):
@@ -253,6 +256,23 @@ class DashboardPageTests(TestCase):
         response = self.client.get("/?year=abc")
         self.assertEqual(response.status_code, 200)
         data.assert_called_once_with(None)
+
+    @patch("reports.views.queries.dashboard_data", return_value=REAL_DASHBOARD)
+    def test_kpis_are_formatted(self, _):
+        response = self.client.get("/")
+        for text in ("$109.85M", "109,846,381.40", "31,465", "$3,491.07", "86.2%", "73.3%"):
+            self.assertContains(response, text)
+
+    @patch("reports.views.queries.dashboard_data", return_value=EMPTY_DASHBOARD)
+    def test_no_orders_shows_dash_not_error(self, _):
+        response = self.client.get("/?year=2013")
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.context["avg_order"], "—")
+
+    @patch("reports.views.queries.dashboard_data", return_value=EMPTY_DASHBOARD)
+    def test_selected_year_button_is_marked(self, _):
+        html = self.client.get("/?year=2013").content.decode()
+        self.assertRegex(html, r'href="\?year=2013"[^>]*aria-current="page"')
 
     @patch("reports.views.queries.dashboard_data", side_effect=InterfaceError("Login failed for user"))
     def test_dashboard_db_error_is_503(self, _):

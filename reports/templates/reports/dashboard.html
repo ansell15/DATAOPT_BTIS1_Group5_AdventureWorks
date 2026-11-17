@@ -1,65 +1,117 @@
 {% extends "base.html" %}
 {% load static %}
 {% block title %}Dashboard{% endblock %}
-{% block head %}
-<script src="{% static 'reports/chart.umd.min.js' %}"></script>
-<style>
-  .kpis{display:flex;gap:16px;flex-wrap:wrap;margin-bottom:20px}
-  .kpis .card{margin:0;min-width:200px}
-  .kpis b{display:block;font-size:24px;margin-top:4px}
-  .charts{display:grid;grid-template-columns:repeat(auto-fit,minmax(380px,1fr));gap:20px}
-  .charts .wide{grid-column:1/-1}
-  .chart{position:relative;height:300px}
-</style>
+{% block head %}<script src="{% static 'reports/chart.umd.min.js' %}"></script>{% endblock %}
+{% block header %}
+<div class="page-head">
+  <div>
+    <h1>Dashboard</h1>
+    <p class="sub">{% if year %}Orders placed in {{ year }}{% if year == 2011 or year == 2014 %} (partial year){% endif %}{% else %}All orders, May 31, 2011 to June 30, 2014{% endif %} · live from AdventureWorks2019</p>
+  </div>
+  <nav class="pills" aria-label="Year">
+    <a class="pill" href="?"{% if not year %} aria-current="page"{% endif %}>All years</a>
+    {% for y in years %}<a class="pill" href="?year={{ y }}"{% if y == year %} aria-current="page"{% endif %}>{{ y }}{% if y == 2011 or y == 2014 %}<small>partial</small>{% endif %}</a>{% endfor %}
+  </nav>
+</div>
 {% endblock %}
 {% block content %}
-<h1>Dashboard</h1>
-<form method="get" class="note">
-  <label>Year
-    <select name="year" onchange="this.form.submit()">
-      <option value="">All years (May 2011 to June 2014)</option>
-      {% for y in years %}<option value="{{ y }}" {% if y == year %}selected{% endif %}>{{ y }}{% if y == 2011 or y == 2014 %} (partial){% endif %}</option>{% endfor %}
-    </select>
-  </label>
-  <noscript><button type="submit">Apply</button></noscript>
-</form>
-
 <div class="kpis">
-  <div class="card">Total sales (USD)<b>{{ data.total_sales|floatformat:"2g" }}</b></div>
-  <div class="card">Orders<b>{{ data.orders }}</b></div>
+  <div class="card kpi">
+    <div class="kpi-label"><span class="kpi-icon">{% include "reports/icon.html" with name="dollar" %}</span>Total sales</div>
+    <div class="kpi-value">{{ total_short }}</div>
+    <div class="kpi-sub">{{ data.total_sales|floatformat:"2g" }} USD</div>
+  </div>
+  <div class="card kpi">
+    <div class="kpi-label"><span class="kpi-icon">{% include "reports/icon.html" with name="bag" %}</span>Orders</div>
+    <div class="kpi-value">{{ data.orders|floatformat:"0g" }}</div>
+    <div class="kpi-sub">Sales orders placed</div>
+  </div>
+  <div class="card kpi">
+    <div class="kpi-label"><span class="kpi-icon">{% include "reports/icon.html" with name="tag" %}</span>Average order value</div>
+    <div class="kpi-value">{{ avg_order }}</div>
+    <div class="kpi-sub">Total sales ÷ orders</div>
+  </div>
 </div>
 
-<div class="charts">
-  <div class="card wide"><div class="chart"><canvas id="monthly" aria-label="Monthly sales chart"></canvas></div></div>
-  <div class="card"><div class="chart"><canvas id="categories" aria-label="Sales by product category chart"></canvas></div></div>
-  <div class="card"><div class="chart"><canvas id="types" aria-label="Sales by customer type chart"></canvas></div></div>
+<div class="card">
+  <div class="card-head">
+    <div><h2>Monthly sales</h2><p>SubTotal in USD per month, online vs reseller (S1)</p></div>
+    <div class="line-legend"><span><span class="key key-line online"></span>Online</span><span><span class="key key-line reseller"></span>Reseller</span></div>
+  </div>
+  <div class="chart-box"><canvas id="monthly" role="img" aria-label="Line chart of monthly sales in USD, online and reseller">Monthly sales by channel. The same figures are in the S1 table on the Sales page.</canvas></div>
 </div>
-<p class="note">Sales = SubTotal in USD (after discounts, before tax and freight). Category sales = order line totals. Sources: S1, S2 and C1.</p>
+
+<div class="grid-2">
+  <div class="card">
+    <div class="card-head"><div><h2>Sales by product category</h2><p>Order line totals in USD, largest first (S2)</p></div></div>
+    <ul class="bar-list">
+      {% for c in categories %}
+      <li class="bar-row"><span class="bar-name">{{ c.label }}</span><span class="bar-track"><span class="bar-fill" style="width: {{ c.width }}%"></span></span><span class="bar-value"><b>{{ c.amount }}</b><span>{{ c.share }}</span></span></li>
+      {% empty %}<li class="footnote">No sales in this period.</li>{% endfor %}
+    </ul>
+  </div>
+  <div class="card">
+    <div class="card-head"><div><h2>Stores vs individuals</h2><p>Share of sales by customer type (C1)</p></div></div>
+    <div class="split" role="img" aria-label="Share of sales: {% for t in types %}{{ t.label }} {{ t.share }}{% if not forloop.last %}, {% endif %}{% endfor %}">
+      {% for t in types %}<div class="split-part {{ t.label|lower }}" style="width: {{ t.pct }}%">{% if t.pct >= 12 %}{{ t.share }}{% endif %}</div>{% endfor %}
+    </div>
+    <ul class="legend">
+      {% for t in types %}<li><span class="key {{ t.label|lower }}"></span>{{ t.label }}<span class="amt">{{ t.amount }}<span>{{ t.share }}</span></span></li>
+      {% empty %}<li class="footnote">No sales in this period.</li>{% endfor %}
+    </ul>
+  </div>
+</div>
+<p class="footnote">Sales = SubTotal in USD (after discounts, before tax and freight). Category sales = order line totals. Sources: S1, S2 and C1.</p>
 
 {{ data|json_script:"dashboard-data" }}
 <script>
-Chart.defaults.maintainAspectRatio = false;
 const d = JSON.parse(document.getElementById("dashboard-data").textContent);
-const usd = v => "$" + Number(v).toLocaleString("en-US", {maximumFractionDigits: 0});
-const yAxis = {ticks: {callback: usd}, title: {display: true, text: "Sales (USD)"}};
-const title = text => ({title: {display: true, text}, tooltip: {callbacks: {label: c => `${c.dataset.label || c.label}: ${usd(c.raw)}`}}});
+const BLUE = "#2a78d6", ORANGE = "#eb6834", GRID = "#eceef2";
+const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+const usd = v => "$" + Math.round(v).toLocaleString("en-US");
+const usdShort = v => v >= 1e6 ? "$" + +(v / 1e6).toFixed(1) + "M" : v >= 1e3 ? "$" + Math.round(v / 1e3) + "K" : "$" + v;
+const monthName = label => { const [y, m] = label.split("-"); return MONTHS[m - 1] + " " + y; };
+const oneYear = new Set(d.monthly.labels.map(l => l.slice(0, 4))).size === 1;
+
+Chart.defaults.font.family = getComputedStyle(document.body).fontFamily;
+Chart.defaults.color = "#6b7280";
+
+// A 1px line under the pointer, so the reader aims at a month instead of at a 2px line.
+const hoverLine = {id: "hoverLine", afterDatasetsDraw(chart) {
+  const active = chart.tooltip.getActiveElements();
+  if (!active.length) return;
+  const x = active[0].element.x, {top, bottom} = chart.chartArea, ctx = chart.ctx;
+  ctx.save(); ctx.strokeStyle = "#c3c7cf"; ctx.lineWidth = 1;
+  ctx.beginPath(); ctx.moveTo(x, top); ctx.lineTo(x, bottom); ctx.stroke(); ctx.restore();
+}};
+const series = (label, data, color) => ({label, data, borderColor: color, backgroundColor: color, borderWidth: 2,
+  pointRadius: 0, pointHoverRadius: 5, pointHoverBorderWidth: 2, pointHoverBorderColor: "#fff",
+  cubicInterpolationMode: "monotone", tension: 0.3});
 
 new Chart(document.getElementById("monthly"), {
   type: "line",
-  data: {labels: d.monthly.labels, datasets: [
-    {label: "Online", data: d.monthly.online, borderColor: "#2563eb", backgroundColor: "#2563eb"},
-    {label: "Reseller", data: d.monthly.reseller, borderColor: "#f59e0b", backgroundColor: "#f59e0b"}]},
-  options: {plugins: title("Monthly sales (USD), online vs reseller"), scales: {y: yAxis, x: {title: {display: true, text: "Month"}}}}
-});
-new Chart(document.getElementById("categories"), {
-  type: "bar",
-  data: {labels: d.categories.labels, datasets: [{label: "Sales", data: d.categories.sales, backgroundColor: "#2563eb"}]},
-  options: {plugins: {...title("Sales (USD) by product category"), legend: {display: false}}, scales: {y: yAxis}}
-});
-new Chart(document.getElementById("types"), {
-  type: "doughnut",
-  data: {labels: d.customer_types.labels, datasets: [{data: d.customer_types.sales, backgroundColor: ["#2563eb", "#f59e0b"]}]},
-  options: {plugins: title("Sales (USD) by customer type: individuals vs stores")}
+  data: {labels: d.monthly.labels, datasets: [series("Online", d.monthly.online, BLUE), series("Reseller", d.monthly.reseller, ORANGE)]},
+  plugins: [hoverLine],
+  options: {
+    maintainAspectRatio: false,
+    animation: matchMedia("(prefers-reduced-motion: reduce)").matches ? false : {duration: 700},
+    interaction: {mode: "index", intersect: false},
+    plugins: {
+      legend: {display: false},
+      tooltip: {backgroundColor: "#111827", padding: 10, cornerRadius: 8, boxPadding: 6, usePointStyle: true,
+        callbacks: {title: items => monthName(items[0].label), label: c => `${usd(c.raw)}  ${c.dataset.label}`,
+                    labelPointStyle: () => ({pointStyle: "line", rotation: 0})}},
+    },
+    scales: {
+      y: {beginAtZero: true, border: {display: false}, grid: {color: GRID}, ticks: {callback: usdShort, maxTicksLimit: 6}},
+      x: {grid: {display: false}, border: {color: "#d1d5db"}, ticks: {autoSkip: false, maxRotation: 0, callback(value, i) {
+        const [y, m] = this.getLabelForValue(value).split("-");
+        if (oneYear) return MONTHS[m - 1];
+        if (i === 0) return MONTHS[m - 1] + " " + y;
+        return m === "01" ? y : "";
+      }}},
+    },
+  },
 });
 </script>
 {% endblock %}
