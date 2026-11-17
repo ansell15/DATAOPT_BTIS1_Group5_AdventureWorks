@@ -229,9 +229,12 @@ class DashboardDataTests(SimpleTestCase):
             "monthly": (["Y", "M", "Channel", "Sales"], [(2013, 1, "Online", Decimal("1.25"))]),
             "categories": (["Category", "Sales"], [("Bikes", Decimal("9.99"))]),
             "types": (["Type", "Sales"], [("Store", Decimal("3.00"))]),
+            "territories": (["T", "G", "O", "S"], [("Southwest", "North America", 3, Decimal("5.50"))]),
         }
         with patch("reports.queries.run", side_effect=list(rows.values())):
             data = dashboard_data(2013)
+        self.assertEqual(data["territories"], {"labels": ["Southwest"], "regions": ["North America"],
+                                               "orders": [3], "sales": [5.5]})
         self.assertEqual(data["total_sales"], 100.5)
         self.assertEqual(data["orders"], 10)
         self.assertEqual(data["monthly"], {"labels": ["2013-01"], "online": [1.25], "reseller": [0.0]})
@@ -240,7 +243,7 @@ class DashboardDataTests(SimpleTestCase):
         json.dumps(data)
 
     def test_year_is_passed_as_parameter(self):
-        results = [([], [(0, None)]), ([], []), ([], []), ([], [])]
+        results = [([], [(0, None)]), ([], []), ([], []), ([], []), ([], [])]
         with patch("reports.queries.run", side_effect=results) as run:
             dashboard_data(2012)
         self.assertTrue(all(call.args[1] == [2012] for call in run.call_args_list))
