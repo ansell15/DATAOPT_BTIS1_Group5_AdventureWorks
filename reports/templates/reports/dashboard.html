@@ -1,0 +1,65 @@
+{% extends "base.html" %}
+{% load static %}
+{% block title %}Dashboard{% endblock %}
+{% block head %}
+<script src="{% static 'reports/chart.umd.min.js' %}"></script>
+<style>
+  .kpis{display:flex;gap:16px;flex-wrap:wrap;margin-bottom:20px}
+  .kpis .card{margin:0;min-width:200px}
+  .kpis b{display:block;font-size:24px;margin-top:4px}
+  .charts{display:grid;grid-template-columns:repeat(auto-fit,minmax(380px,1fr));gap:20px}
+  .charts .wide{grid-column:1/-1}
+  .chart{position:relative;height:300px}
+</style>
+{% endblock %}
+{% block content %}
+<h1>Dashboard</h1>
+<form method="get" class="note">
+  <label>Year
+    <select name="year" onchange="this.form.submit()">
+      <option value="">All years (May 2011 to June 2014)</option>
+      {% for y in years %}<option value="{{ y }}" {% if y == year %}selected{% endif %}>{{ y }}{% if y == 2011 or y == 2014 %} (partial){% endif %}</option>{% endfor %}
+    </select>
+  </label>
+  <noscript><button type="submit">Apply</button></noscript>
+</form>
+
+<div class="kpis">
+  <div class="card">Total sales (USD)<b>{{ data.total_sales|floatformat:"2g" }}</b></div>
+  <div class="card">Orders<b>{{ data.orders }}</b></div>
+</div>
+
+<div class="charts">
+  <div class="card wide"><div class="chart"><canvas id="monthly" aria-label="Monthly sales chart"></canvas></div></div>
+  <div class="card"><div class="chart"><canvas id="categories" aria-label="Sales by product category chart"></canvas></div></div>
+  <div class="card"><div class="chart"><canvas id="types" aria-label="Sales by customer type chart"></canvas></div></div>
+</div>
+<p class="note">Sales = SubTotal in USD (after discounts, before tax and freight). Category sales = order line totals. Sources: S1, S2 and C1.</p>
+
+{{ data|json_script:"dashboard-data" }}
+<script>
+Chart.defaults.maintainAspectRatio = false;
+const d = JSON.parse(document.getElementById("dashboard-data").textContent);
+const usd = v => "$" + Number(v).toLocaleString("en-US", {maximumFractionDigits: 0});
+const yAxis = {ticks: {callback: usd}, title: {display: true, text: "Sales (USD)"}};
+const title = text => ({title: {display: true, text}, tooltip: {callbacks: {label: c => `${c.dataset.label || c.label}: ${usd(c.raw)}`}}});
+
+new Chart(document.getElementById("monthly"), {
+  type: "line",
+  data: {labels: d.monthly.labels, datasets: [
+    {label: "Online", data: d.monthly.online, borderColor: "#2563eb", backgroundColor: "#2563eb"},
+    {label: "Reseller", data: d.monthly.reseller, borderColor: "#f59e0b", backgroundColor: "#f59e0b"}]},
+  options: {plugins: title("Monthly sales (USD), online vs reseller"), scales: {y: yAxis, x: {title: {display: true, text: "Month"}}}}
+});
+new Chart(document.getElementById("categories"), {
+  type: "bar",
+  data: {labels: d.categories.labels, datasets: [{label: "Sales", data: d.categories.sales, backgroundColor: "#2563eb"}]},
+  options: {plugins: {...title("Sales (USD) by product category"), legend: {display: false}}, scales: {y: yAxis}}
+});
+new Chart(document.getElementById("types"), {
+  type: "doughnut",
+  data: {labels: d.customer_types.labels, datasets: [{data: d.customer_types.sales, backgroundColor: ["#2563eb", "#f59e0b"]}]},
+  options: {plugins: title("Sales (USD) by customer type: individuals vs stores")}
+});
+</script>
+{% endblock %}

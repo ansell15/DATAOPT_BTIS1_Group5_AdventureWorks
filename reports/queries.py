@@ -166,6 +166,54 @@ def prepared_queries(filename):
             for c, t, q, s in _PREPARED.findall(text)]
 
 
+YEARS = (2011, 2012, 2013, 2014)
+
+
+def parse_year(value):
+    """The dashboard filter. Anything that isn't one of the order years means all years."""
+    return int(value) if value in {str(y) for y in YEARS} else None
+
+
+def dashboard_data(year):
+    """The 3 dashboard charts (from S1, S2 and C1) plus the total, for one year or all years (None)."""
+    where, params = ("WHERE YEAR(h.OrderDate) = %s", [year]) if year else ("", [])
+    _, totals = run(f"SELECT COUNT(*), SUM(h.SubTotal) FROM Sales.SalesOrderHeader AS h {where}", params)
+    _, monthly = run(f"""SELECT YEAR(h.OrderDate), MONTH(h.OrderDate),
+       CASE h.OnlineOrderFlag WHEN 1 THEN 'Online' ELSE 'Reseller' END, SUM(h.SubTotal)
+FROM Sales.SalesOrderHeader AS h {where}
+GROUP BY YEAR(h.OrderDate), MONTH(h.OrderDate), h.OnlineOrderFlag
+ORDER BY 1, 2""", params)
+    _, categories = run(f"""SELECT COALESCE(pc.Name, '(no category)'), SUM(sod.LineTotal)
+FROM Sales.SalesOrderDetail AS sod
+JOIN Sales.SalesOrderHeader AS h ON h.SalesOrderID = sod.SalesOrderID
+JOIN Production.Product AS p ON p.ProductID = sod.ProductID
+LEFT JOIN Production.ProductSubcategory AS ps ON ps.ProductSubcategoryID = p.ProductSubcategoryID
+LEFT JOIN Production.ProductCategory AS pc ON pc.ProductCategoryID = ps.ProductCategoryID
+{where}
+GROUP BY pc.Name
+ORDER BY 2 DESC""", params)
+    _, types = run(f"""SELECT CASE WHEN c.StoreID IS NULL THEN 'Individual' ELSE 'Store' END, SUM(h.SubTotal)
+FROM Sales.SalesOrderHeader AS h
+JOIN Sales.Customer AS c ON c.CustomerID = h.CustomerID
+{where}
+GROUP BY CASE WHEN c.StoreID IS NULL THEN 'Individual' ELSE 'Store' END
+ORDER BY 1""", params)
+
+    months = {}
+    for y, m, channel, sales in monthly:
+        months.setdefault(f"{y}-{m:02d}", {"Online": 0.0, "Reseller": 0.0})[channel] = float(sales)
+    orders, total = totals[0]
+    # Chart.js needs plain floats; SQL Server returns Decimal.
+    return {
+        "orders": orders,
+        "total_sales": float(total or 0),
+        "monthly": {"labels": list(months), "online": [v["Online"] for v in months.values()],
+                    "reseller": [v["Reseller"] for v in months.values()]},
+        "categories": {"labels": [c for c, _ in categories], "sales": [float(s) for _, s in categories]},
+        "customer_types": {"labels": [t for t, _ in types], "sales": [float(s) for _, s in types]},
+    }
+
+
 def sales_report():
     return _sections(SALES)
 

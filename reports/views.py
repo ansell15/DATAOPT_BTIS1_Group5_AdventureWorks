@@ -18,6 +18,16 @@ def connection_check(request):
     return render(request, "reports/connection_check.html", {"total_orders": total_orders, "rows": rows})
 
 
+@role_required(*ROLES)
+def dashboard(request):
+    year = queries.parse_year(request.GET.get("year"))
+    try:
+        data = queries.dashboard_data(year)
+    except DatabaseError:
+        return render(request, "reports/db_error.html", status=503)
+    return render(request, "reports/dashboard.html", {"data": data, "year": year, "years": queries.YEARS})
+
+
 def _module(request, heading, report):
     try:
         sections = report()

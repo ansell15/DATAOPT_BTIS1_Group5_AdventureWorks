@@ -1,4 +1,6 @@
+import json
 import os
+from decimal import Decimal
 from io import StringIO
 from unittest.mock import patch
 
@@ -10,7 +12,7 @@ from django.test import SimpleTestCase, TestCase, override_settings
 from django.urls import include, path
 
 from awreports.routers import AdventureWorksRouter
-from reports.queries import prepared_queries
+from reports.queries import dashboard_data, parse_year, prepared_queries
 from reports.roles import FINANCE_ROLES, user_role, role_required
 
 
@@ -153,3 +155,68 @@ class FinancePageTests(TestCase):
         self.client.force_login(make_user("sup", "Supervisor"))
         response = self.client.get("/cost/")
         self.assertContains(response, "Co7")
+
+
+class ParseYearTests(SimpleTestCase):
+    def test_valid_year(self):
+        self.assertEqual(parse_year("2013"), 2013)
+
+    def test_bad_values_mean_all_years(self):
+        for value in ("abc", "1999", "", None):
+            self.assertIsNone(parse_year(value))
+
+
+class DashboardDataTests(SimpleTestCase):
+    def test_values_are_json_safe_floats(self):
+        rows = {
+            "totals": (["Orders", "Sales"], [(10, Decimal("100.50"))]),
+            "monthly": (["Y", "M", "Channel", "Sales"], [(2013, 1, "Online", Decimal("1.25"))]),
+            "categories": (["Category", "Sales"], [("Bikes", Decimal("9.99"))]),
+            "types": (["Type", "Sales"], [("Store", Decimal("3.00"))]),
+        }
+        with patch("reports.queries.run", side_effect=list(rows.values())):
+            data = dashboard_data(2013)
+        self.assertEqual(data["total_sales"], 100.5)
+        self.assertEqual(data["orders"], 10)
+        self.assertEqual(data["monthly"], {"labels": ["2013-01"], "online": [1.25], "reseller": [0.0]})
+        self.assertEqual(data["categories"], {"labels": ["Bikes"], "sales": [9.99]})
+        self.assertEqual(data["customer_types"], {"labels": ["Store"], "sales": [3.0]})
+        json.dumps(data)
+
+    def test_year_is_passed_as_parameter(self):
+        results = [([], [(0, None)]), ([], []), ([], []), ([], [])]
+        with patch("reports.queries.run", side_effect=results) as run:
+            dashboard_data(2012)
+        self.assertTrue(all(call.args[1] == [2012] for call in run.call_args_list))
+
+
+EMPTY_DASHBOARD = {"total_sales": 0.0, "orders": 0, "monthly": {"labels": [], "online": [], "reseller": []},
+                   "categories": {"labels": [], "sales": []}, "customer_types": {"labels": [], "sales": []}}
+
+
+class DashboardPageTests(TestCase):
+    databases = {"default"}
+
+    def setUp(self):
+        self.client.force_login(make_user("emp", "Employee"))
+
+    @patch("reports.views.queries.dashboard_data", return_value=EMPTY_DASHBOARD)
+    def test_dashboard_passes_year_to_query(self, data):
+        self.client.get("/?year=2013")
+        data.assert_called_once_with(2013)
+
+    @patch("reports.views.queries.dashboard_data", return_value=EMPTY_DASHBOARD)
+    def test_dashboard_bad_year_shows_all_years(self, data):
+        response = self.client.get("/?year=abc")
+        self.assertEqual(response.status_code, 200)
+        data.assert_called_once_with(None)
+
+
+class DeniedPageTests(TestCase):
+    databases = {"default"}
+
+    def test_403_page_names_the_role(self):
+        self.client.force_login(make_user("emp", "Employee"))
+        response = self.client.get("/cost/")
+        self.assertContains(response, "Employee", status_code=403)
+        self.assertContains(response, "checked on the server", status_code=403)
