@@ -1,20 +1,20 @@
 {% extends "base.html" %}
 {% block title %}{{ heading }}{% endblock %}
 {% block band %}
-<div class="page-head">
-  <div><h1>{{ heading }}</h1><p class="sub">Prepared queries for this module · shown, not run, in Progress Report 2</p></div>
-  <nav class="pills" aria-label="Queries on this page">{% for q in prepared %}<a class="pill" href="#{{ q.code }}">{{ q.code }}</a>{% endfor %}</nav>
+<div class="band-row">
+  <div><h1>{{ heading }}</h1><p class="band-sub">Prepared queries for this module · shown, not run, in Progress Report 2</p></div>
+  <nav class="subnav" aria-label="Queries on this page">{% for q in prepared %}<a href="#{{ q.code }}">{{ q.code }}</a>{% endfor %}</nav>
 </div>
 {% endblock %}
 {% block content %}
 <div class="banner" role="note">{% include "reports/icon.html" with name="info" %}<div><b>SQL ready.</b> The SQL and calculation definitions below are final. Live results for this page come in Progress Report 3.</div></div>
-<div class="card">
+<section class="card">
   <div class="card-head"><div><h2>Limitations</h2><p>From the limitations log in the master document</p></div></div>
   <ul class="limits">{% for item in limitations %}<li>{{ item }}</li>{% endfor %}</ul>
-</div>
+</section>
 {% for q in prepared %}
 <section class="card" id="{{ q.code }}">
-  <div class="card-head"><div><div class="card-title"><span class="badge">{{ q.code }}</span><h2>{{ q.title }}</h2></div><p>{{ q.question }}</p></div></div>
+  <div class="card-head"><div><h2 class="card-title"><span class="badge">{{ q.code }}</span> {{ q.title }}</h2><p>{{ q.question }}</p></div></div>
   <pre class="code">{{ q.sql }}</pre>
 </section>
 {% endfor %}

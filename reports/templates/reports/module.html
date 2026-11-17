@@ -1,9 +1,9 @@
 {% extends "base.html" %}
 {% block title %}{{ heading }}{% endblock %}
 {% block band %}
-<div class="page-head">
-  <div><h1>{{ heading }}</h1><p class="sub">Live from AdventureWorks2019 through the read-only aw_app login · amounts in USD as stored</p></div>
-  <nav class="pills" aria-label="Queries on this page">{% for s in sections %}<a class="pill" href="#{{ s.code }}">{{ s.code }}</a>{% endfor %}</nav>
+<div class="band-row">
+  <div><h1>{{ heading }}</h1><p class="band-sub">Live from AdventureWorks2019 through the read-only aw_app login · amounts in USD as stored</p></div>
+  <nav class="subnav" aria-label="Queries on this page">{% for s in sections %}<a href="#{{ s.code }}">{{ s.code }}</a>{% endfor %}</nav>
 </div>
 {% endblock %}
 {% block content %}
@@ -11,11 +11,11 @@
 <section class="card" id="{{ s.code }}">
   <div class="card-head">
     <div>
-      <div class="card-title"><span class="badge">{{ s.code }}</span><h2>{{ s.title }}</h2></div>
+      <h2 class="card-title"><span class="badge">{{ s.code }}</span> {{ s.title }}</h2>
       {% if s.note %}<p>{{ s.note }}</p>{% endif %}
     </div>
   </div>
-  <div class="table-wrap"><table>
+  <div class="table-wrap"><table class="data">
     <thead><tr>{% for name, is_num in s.table.head %}<th{% if is_num %} class="num"{% endif %}>{{ name }}</th>{% endfor %}</tr></thead>
     <tbody>{% for row in s.table.rows %}<tr>{% for text, is_num in row %}<td{% if is_num %} class="num"{% endif %}>{{ text }}</td>{% endfor %}</tr>{% endfor %}</tbody>
   </table></div>
