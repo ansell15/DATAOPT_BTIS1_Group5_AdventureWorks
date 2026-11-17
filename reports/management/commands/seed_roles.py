@@ -20,6 +20,8 @@ class Command(BaseCommand):
             Group.objects.get_or_create(name=name)
         for username, role in DEMO_USERS.items():
             user, _ = User.objects.get_or_create(username=username)
+            # Django admin is the User Management page, and it needs these flags.
+            user.is_staff = user.is_superuser = role == "Administrator"
             user.set_password(password)
             user.save()
             user.groups.set([Group.objects.get(name=role)])

@@ -220,3 +220,35 @@ class DeniedPageTests(TestCase):
         response = self.client.get("/cost/")
         self.assertContains(response, "Employee", status_code=403)
         self.assertContains(response, "checked on the server", status_code=403)
+
+
+class EveryRouteProtectedTests(TestCase):
+    databases = {"default"}
+    ROUTES = ["/", "/sales/", "/customers/", "/revenue-loss/", "/cost/", "/connection-check/"]
+
+    def test_anonymous_redirected_to_login(self):
+        for url in self.ROUTES:
+            response = self.client.get(url)
+            self.assertEqual(response.status_code, 302, url)
+            self.assertIn("/accounts/login/", response["Location"], url)
+
+    def test_user_without_group_denied(self):
+        self.client.force_login(make_user("nobody"))
+        for url in self.ROUTES:
+            self.assertEqual(self.client.get(url).status_code, 403, url)
+
+
+class AdminAccessTests(TestCase):
+    databases = {"default"}
+
+    @patch.dict(os.environ, {"DEMO_PASSWORD": "demo-pass-123"})
+    def test_admin1_can_open_user_management(self):
+        call_command("seed_roles", stdout=StringIO())
+        self.client.force_login(User.objects.get(username="admin1"))
+        self.assertEqual(self.client.get("/admin/auth/user/").status_code, 200)
+
+    @patch.dict(os.environ, {"DEMO_PASSWORD": "demo-pass-123"})
+    def test_manager1_cannot_open_user_management(self):
+        call_command("seed_roles", stdout=StringIO())
+        self.client.force_login(User.objects.get(username="manager1"))
+        self.assertNotEqual(self.client.get("/admin/auth/user/").status_code, 200)
