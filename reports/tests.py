@@ -9,9 +9,10 @@ from django.core.management import CommandError, call_command
 from django.db import DatabaseError, InterfaceError
 from django.http import HttpResponse
 from django.test import SimpleTestCase, TestCase, override_settings
-from django.urls import include, path
+from django.urls import path
 
 from awreports.routers import AdventureWorksRouter
+from awreports.urls import urlpatterns as app_urlpatterns
 from reports.queries import dashboard_data, parse_year, prepared_queries
 from reports.roles import FINANCE_ROLES, user_role, role_required
 from reports.views import bars, table, usd_compact
@@ -35,11 +36,8 @@ def finance_probe(request):
     return HttpResponse("ok")
 
 
-# Test-only URLs: one view behind the finance rule.
-urlpatterns = [
-    path("accounts/", include("django.contrib.auth.urls")),
-    path("probe/", finance_probe),
-]
+# Test-only URLs: the app's own (the sidebar links to them by name) plus one view behind the finance rule.
+urlpatterns = app_urlpatterns + [path("probe/", finance_probe)]
 
 
 def make_user(username, role=None, **extra):
@@ -80,6 +78,9 @@ class LoginPageTests(TestCase):
     def test_login_page_renders(self):
         response = self.client.get("/accounts/login/")
         self.assertContains(response, "Sign in")
+
+    def test_login_page_has_no_sidebar(self):
+        self.assertNotContains(self.client.get("/accounts/login/"), 'class="sidebar"')
 
     def test_wrong_password_stays_on_login(self):
         make_user("emp", "Employee")
@@ -131,6 +132,13 @@ class ModulePageTests(TestCase):
         response = self.client.get("/sales/")
         self.assertEqual(response.status_code, 503)
         self.assertContains(response, "database unavailable", status_code=503)
+
+    @patch("reports.views.queries.sales_report", return_value=[fake_section("S1")])
+    def test_current_page_is_marked_in_sidebar(self, _):
+        html = self.client.get("/sales/").content.decode()
+        self.assertRegex(html, r'href="/sales/"[^>]*aria-current="page"')
+        self.assertEqual(html.count('aria-current="page"'), 1)
+        self.assertIn("reports/app.css", html)
 
     # A wrong aw_app password raises InterfaceError, which is not a DatabaseError.
     @patch("reports.views.queries.sales_report", side_effect=InterfaceError("Login failed for user"))

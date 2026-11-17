@@ -1,16 +1,20 @@
 {% extends "base.html" %}
 {% block title %}Sign in{% endblock %}
 {% block content %}
-<div class="card" style="max-width:340px;margin:60px auto">
-  <h1>Sign in</h1>
-  <p class="note">AdventureWorks Data Analytics and Reporting System</p>
-  {% if form.errors %}<p style="color:#b42318">Wrong username or password.</p>{% endif %}
-  <form method="post">
-    {% csrf_token %}
-    <p><label>Username<br>{{ form.username }}</label></p>
-    <p><label>Password<br>{{ form.password }}</label></p>
-    <input type="hidden" name="next" value="{{ next }}">
-    <button type="submit">Sign in</button>
-  </form>
+<div class="login-wrap">
+  <div class="card login-card">
+    <div class="brand"><span class="brand-mark" aria-hidden="true">AW</span><span>AdventureWorks<small>Data Analytics and Reporting System</small></span></div>
+    <h1>Sign in</h1>
+    <p class="sub">Use your group account to open the reports.</p>
+    {% if form.errors %}<div class="alert" role="alert">{% include "reports/icon.html" with name="alert" %}Wrong username or password.</div>{% endif %}
+    <form method="post" onsubmit="const b = this.querySelector('button'); b.disabled = true; b.textContent = 'Signing in…';">
+      {% csrf_token %}
+      <div class="field"><label for="{{ form.username.id_for_label }}">Username</label>{{ form.username }}</div>
+      <div class="field"><label for="{{ form.password.id_for_label }}">Password</label>{{ form.password }}</div>
+      <input type="hidden" name="next" value="{{ next }}">
+      <button class="btn btn-primary btn-block" type="submit">Sign in</button>
+    </form>
+  </div>
+  <p class="login-foot">DATAOPT BTIS1 · Group 5 · Read-only access to AdventureWorks2019</p>
 </div>
 {% endblock %}
