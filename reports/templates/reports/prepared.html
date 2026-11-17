@@ -1,0 +1,17 @@
+{% extends "base.html" %}
+{% block title %}{{ heading }}{% endblock %}
+{% block content %}
+<h1>{{ heading }}</h1>
+<p class="note"><b>Status:</b> SQL and calculation definitions are ready (below). The live page is built in PR3.</p>
+<div class="card">
+  <h2>Limitations</h2>
+  <ul class="note">{% for item in limitations %}<li>{{ item }}</li>{% endfor %}</ul>
+</div>
+{% for q in prepared %}
+<div class="card">
+  <h2>{{ q.code }} · {{ q.title }}</h2>
+  <p class="note">{{ q.question }}</p>
+  <div class="table-wrap"><pre>{{ q.sql }}</pre></div>
+</div>
+{% endfor %}
+{% endblock %}

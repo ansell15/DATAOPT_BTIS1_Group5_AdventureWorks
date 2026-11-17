@@ -4,11 +4,13 @@ from unittest.mock import patch
 
 from django.contrib.auth.models import Group, User
 from django.core.management import CommandError, call_command
+from django.db import DatabaseError
 from django.http import HttpResponse
 from django.test import SimpleTestCase, TestCase, override_settings
 from django.urls import include, path
 
 from awreports.routers import AdventureWorksRouter
+from reports.queries import prepared_queries
 from reports.roles import FINANCE_ROLES, user_role, role_required
 
 
@@ -97,3 +99,57 @@ class SeedRolesTests(TestCase):
     def test_refuses_without_password(self):
         with self.assertRaises(CommandError):
             call_command("seed_roles", stdout=StringIO())
+
+
+def fake_section(code):
+    return {"code": code, "title": f"{code} title", "note": "", "columns": ["A"], "rows": [(1,)]}
+
+
+class ModulePageTests(TestCase):
+    databases = {"default"}
+
+    def setUp(self):
+        self.client.force_login(make_user("emp", "Employee"))
+
+    @patch("reports.views.queries.sales_report", return_value=[fake_section(c) for c in ("S1", "S2", "S3")])
+    def test_sales_page_shows_s1_to_s3(self, _):
+        response = self.client.get("/sales/")
+        for code in ("S1", "S2", "S3"):
+            self.assertContains(response, code)
+
+    @patch("reports.views.queries.customer_report", return_value=[fake_section(c) for c in ("C1", "C2", "C3", "C4")])
+    def test_customers_page_shows_c1_to_c4(self, _):
+        response = self.client.get("/customers/")
+        for code in ("C1", "C2", "C3", "C4"):
+            self.assertContains(response, code)
+
+    @patch("reports.views.queries.sales_report", side_effect=DatabaseError("server down"))
+    def test_db_down_returns_503(self, _):
+        response = self.client.get("/sales/")
+        self.assertEqual(response.status_code, 503)
+        self.assertContains(response, "database unavailable", status_code=503)
+
+
+class PreparedQueryTests(SimpleTestCase):
+    def test_parses_rl1_to_rl5(self):
+        codes = [q["code"] for q in prepared_queries("04_revenue_and_loss_samples.sql")]
+        self.assertEqual(codes, ["RL1", "RL2", "RL3", "RL4", "RL5"])
+
+    def test_parses_co1_to_co7(self):
+        queries_ = prepared_queries("05_cost_samples.sql")
+        self.assertEqual([q["code"] for q in queries_], [f"Co{i}" for i in range(1, 8)])
+        self.assertTrue(queries_[0]["sql"].startswith("SELECT"))
+        self.assertIn("planned and actual production costs", queries_[0]["question"])
+
+
+class FinancePageTests(TestCase):
+    databases = {"default"}
+
+    def test_employee_gets_403_on_revenue_loss_by_url(self):
+        self.client.force_login(make_user("emp", "Employee"))
+        self.assertEqual(self.client.get("/revenue-loss/").status_code, 403)
+
+    def test_supervisor_opens_cost(self):
+        self.client.force_login(make_user("sup", "Supervisor"))
+        response = self.client.get("/cost/")
+        self.assertContains(response, "Co7")
