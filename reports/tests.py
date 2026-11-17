@@ -81,7 +81,9 @@ class LoginPageTests(TestCase):
         self.assertContains(response, "Sign in")
 
     def test_login_page_has_no_top_bar(self):
-        self.assertNotContains(self.client.get("/accounts/login/"), 'class="topbar"')
+        response = self.client.get("/accounts/login/")
+        self.assertNotContains(response, 'class="topbar"')
+        self.assertNotContains(response, "Log out")
 
     def test_font_is_bundled(self):
         # The demo runs offline, so the font must ship with the app.
@@ -134,8 +136,17 @@ class ModulePageTests(TestCase):
 
     @patch("reports.views.queries.sales_report", side_effect=DatabaseError("server down"))
     def test_db_down_returns_503(self, _):
-        response = self.client.get("/sales/")
+        # The cause goes to the runserver console, so it can be read during the demo.
+        with self.assertLogs("reports.views", "ERROR"):
+            response = self.client.get("/sales/")
         self.assertEqual(response.status_code, 503)
+        self.assertContains(response, "database unavailable", status_code=503)
+
+    @patch("reports.views.connections")
+    def test_connection_check_login_failure_is_503(self, connections):
+        connections.__getitem__.return_value.cursor.side_effect = InterfaceError("Login failed for user")
+        with self.assertLogs("reports.views", "ERROR"):
+            response = self.client.get("/connection-check/")
         self.assertContains(response, "database unavailable", status_code=503)
 
     @patch("reports.views.queries.sales_report", return_value=[
@@ -158,7 +169,8 @@ class ModulePageTests(TestCase):
     # A wrong aw_app password raises InterfaceError, which is not a DatabaseError.
     @patch("reports.views.queries.sales_report", side_effect=InterfaceError("Login failed for user"))
     def test_login_failure_shows_friendly_503(self, _):
-        response = self.client.get("/sales/")
+        with self.assertLogs("reports.views", "ERROR"):
+            response = self.client.get("/sales/")
         self.assertContains(response, "database unavailable", status_code=503)
 
 
@@ -193,6 +205,14 @@ class PresentationHelperTests(SimpleTestCase):
         self.assertEqual(usd_compact(1_250_000_000), "$1.25B")
         self.assertEqual(usd_compact(20400.0), "$20.4K")
         self.assertEqual(usd_compact(950.0), "$950")
+
+    def test_usd_compact_moves_up_a_unit_when_rounding_reaches_1000(self):
+        self.assertEqual(usd_compact(999_950), "$1.00M")
+        self.assertEqual(usd_compact(999.5), "$1.0K")
+        self.assertEqual(usd_compact(Decimal("1500")), "$1.5K")
+
+    def test_bars_keep_the_exact_amount(self):
+        self.assertEqual(bars(["A"], [1234.5])[0]["exact"], "1,234.50")
 
     def test_bars_share_and_width(self):
         rows = bars(["Bikes", "Components"], [75.0, 25.0])
@@ -257,9 +277,12 @@ class DashboardDataTests(SimpleTestCase):
 
 EMPTY_DASHBOARD = {"total_sales": 0.0, "orders": 0, "monthly": {"labels": [], "online": [], "reseller": []},
                    "categories": {"labels": [], "sales": []}, "customer_types": {"labels": [], "sales": []}}
+EMPTY_DASHBOARD["territories"] = {"labels": [], "regions": [], "orders": [], "sales": []}
 REAL_DASHBOARD = {**EMPTY_DASHBOARD, "orders": 31465, "total_sales": 109846381.4,
                   "categories": {"labels": ["Bikes", "Components"], "sales": [94651172.7, 15195208.7]},
-                  "customer_types": {"labels": ["Individual", "Store"], "sales": [29358677.22, 80487704.18]}}
+                  "customer_types": {"labels": ["Individual", "Store"], "sales": [29358677.22, 80487704.18]},
+                  "territories": {"labels": ["Southwest", "Canada"], "regions": ["North America", "North America"],
+                                  "orders": [6224, 4067], "sales": [24184000.0, 16355000.0]}}
 
 
 class DashboardPageTests(TestCase):
@@ -282,14 +305,21 @@ class DashboardPageTests(TestCase):
     @patch("reports.views.queries.dashboard_data", return_value=REAL_DASHBOARD)
     def test_kpis_are_formatted(self, _):
         response = self.client.get("/")
-        for text in ("$109.85M", "109,846,381.40", "31,465", "$3,491.07", "86.2%", "73.3%"):
+        for text in ("$109.85M", "109,846,381.40", "31,465", "$3,491.07", "86.2%", "73.3%",
+                     "Hi, emp", "Bikes share of sales", "Southwest", "6,224"):
             self.assertContains(response, text)
+
+    @patch("reports.views.queries.dashboard_data", return_value=REAL_DASHBOARD)
+    def test_customer_types_largest_first(self, _):
+        self.assertEqual([t["label"] for t in self.client.get("/").context["types"]], ["Store", "Individual"])
 
     @patch("reports.views.queries.dashboard_data", return_value=EMPTY_DASHBOARD)
     def test_no_orders_shows_dash_not_error(self, _):
         response = self.client.get("/?year=2013")
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.context["avg_order"], "—")
+        self.assertIsNone(response.context["top"])
+        self.assertContains(response, '<p class="kpi-value">—</p>', html=True)
 
     @patch("reports.views.queries.dashboard_data", return_value=EMPTY_DASHBOARD)
     def test_selected_year_button_is_marked(self, _):
@@ -298,7 +328,9 @@ class DashboardPageTests(TestCase):
 
     @patch("reports.views.queries.dashboard_data", side_effect=InterfaceError("Login failed for user"))
     def test_dashboard_db_error_is_503(self, _):
-        self.assertContains(self.client.get("/"), "database unavailable", status_code=503)
+        with self.assertLogs("reports.views", "ERROR"):
+            response = self.client.get("/")
+        self.assertContains(response, "database unavailable", status_code=503)
 
 
 class DeniedPageTests(TestCase):

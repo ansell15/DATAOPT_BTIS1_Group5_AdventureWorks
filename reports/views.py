@@ -1,3 +1,4 @@
+import logging
 from datetime import date
 from decimal import Decimal
 
@@ -8,23 +9,33 @@ from django.shortcuts import render
 from reports import queries
 from reports.roles import FINANCE_ROLES, ROLES, role_required
 
+logger = logging.getLogger(__name__)
+
+
+def _db_unavailable(request):
+    # Log the cause so it shows in the runserver console; the page itself stays friendly.
+    logger.exception("AdventureWorks query failed on %s", request.path)
+    return render(request, "reports/db_error.html", status=503)
+
 
 def usd_compact(value):
-    """$109.85M style, for the KPI cards and bar labels."""
+    """$109.85M style, for the KPI cards and chart legends."""
+    value = float(value)
     for size, suffix, digits in ((1e9, "B", 2), (1e6, "M", 2), (1e3, "K", 1)):
-        if value >= size:
+        # Compare after rounding, so 999,950 reads $1.00M rather than $1,000.0K.
+        if round(value / size, digits) >= 1:
             return f"${value / size:,.{digits}f}{suffix}"
     return f"${value:,.0f}"
 
 
 def bars(labels, values):
-    """Rows for an HTML bar chart: amount, share of the total, and width relative to the largest bar."""
+    """Rows for a chart legend or bar list: amount, exact amount, share of the total, width against the largest."""
     total, top = sum(values), max(values, default=0)
     rows = []
     for label, value in zip(labels, values):
         pct = round(value / total * 100, 1) if total else 0.0
-        rows.append({"label": label, "amount": usd_compact(value), "pct": pct, "share": f"{pct:.1f}%",
-                     "width": round(value / top * 100, 1) if top else 0.0})
+        rows.append({"label": label, "amount": usd_compact(value), "exact": f"{value:,.2f}", "pct": pct,
+                     "share": f"{pct:.1f}%", "width": round(value / top * 100, 1) if top else 0.0})
     return rows
 
 
@@ -69,7 +80,7 @@ def connection_check(request):
             )
             rows = cursor.fetchall()
     except Error:
-        return render(request, "reports/db_error.html", status=503)
+        return _db_unavailable(request)
     return render(request, "reports/connection_check.html", {"total_orders": total_orders, "rows": rows})
 
 
@@ -79,15 +90,21 @@ def dashboard(request):
     try:
         data = queries.dashboard_data(year)
     except Error:
-        return render(request, "reports/db_error.html", status=503)
+        return _db_unavailable(request)
     total, orders = data["total_sales"], data["orders"]
     types = sorted(zip(data["customer_types"]["labels"], data["customer_types"]["sales"]), key=lambda t: -t[1])
+    categories = bars(data["categories"]["labels"], data["categories"]["sales"])
+    terr = data["territories"]
     return render(request, "reports/dashboard.html", {
         "data": data, "year": year, "years": queries.YEARS,
+        "period": (f"{year}, partial" if year in (2011, 2014) else str(year)) if year else "All years",
         "total_short": usd_compact(total),
         "avg_order": f"${total / orders:,.2f}" if orders else "—",
-        "categories": bars(data["categories"]["labels"], data["categories"]["sales"]),
+        "categories": categories,
+        "top": categories[0] if categories else None,
         "types": bars([t for t, _ in types], [v for _, v in types]),
+        "territories": [dict(row, region=region, orders=count) for row, region, count
+                        in zip(bars(terr["labels"], terr["sales"]), terr["regions"], terr["orders"])],
     })
 
 
@@ -95,7 +112,7 @@ def _module(request, heading, report):
     try:
         sections = report()
     except Error:
-        return render(request, "reports/db_error.html", status=503)
+        return _db_unavailable(request)
     for s in sections:
         s["table"] = table(s["columns"], s["rows"])
     return render(request, "reports/module.html", {"heading": heading, "sections": sections})

@@ -3,115 +3,159 @@
 {% block title %}Dashboard{% endblock %}
 {% block head %}<script src="{% static 'reports/chart.umd.min.js' %}"></script>{% endblock %}
 {% block band %}
-<div class="page-head">
+<div class="band-row">
   <div>
-    <h1>Dashboard</h1>
-    <p class="sub">{% if year %}Orders placed in {{ year }}{% if year == 2011 or year == 2014 %} (partial year){% endif %}{% else %}All orders, May 31, 2011 to June 30, 2014{% endif %} · live from AdventureWorks2019</p>
+    <h1>Hi, {{ user.username }}</h1>
+    <p class="band-sub">Here's how AdventureWorks is selling · {% if year %}orders placed in {{ year }}{% if year == 2011 or year == 2014 %} (partial year){% endif %}{% else %}all orders, May 31, 2011 to June 30, 2014{% endif %}</p>
   </div>
-  <nav class="pills" aria-label="Year">
-    <a class="pill" href="?"{% if not year %} aria-current="page"{% endif %}>All years</a>
-    {% for y in years %}<a class="pill" href="?year={{ y }}"{% if y == year %} aria-current="page"{% endif %}>{{ y }}{% if y == 2011 or y == 2014 %}<small>partial</small>{% endif %}</a>{% endfor %}
+  <nav class="subnav" aria-label="Year">
+    <a href="?"{% if not year %} aria-current="page"{% endif %}>All years</a>
+    {% for y in years %}<a href="?year={{ y }}"{% if y == year %} aria-current="page"{% endif %}>{{ y }}{% if y == 2011 or y == 2014 %} <small>partial</small>{% endif %}</a>{% endfor %}
   </nav>
 </div>
 {% endblock %}
 {% block content %}
-<div class="kpis">
-  <div class="card kpi">
-    <div class="kpi-label"><span class="kpi-icon">{% include "reports/icon.html" with name="dollar" %}</span>Total sales</div>
-    <div class="kpi-value">{{ total_short }}</div>
-    <div class="kpi-sub">{{ data.total_sales|floatformat:"2g" }} USD</div>
-  </div>
-  <div class="card kpi">
-    <div class="kpi-label"><span class="kpi-icon">{% include "reports/icon.html" with name="bag" %}</span>Orders</div>
-    <div class="kpi-value">{{ data.orders|floatformat:"0g" }}</div>
-    <div class="kpi-sub">Sales orders placed</div>
-  </div>
-  <div class="card kpi">
-    <div class="kpi-label"><span class="kpi-icon">{% include "reports/icon.html" with name="tag" %}</span>Average order value</div>
-    <div class="kpi-value">{{ avg_order }}</div>
-    <div class="kpi-sub">Total sales ÷ orders</div>
-  </div>
-</div>
+<section class="card kpi-strip" aria-label="Key figures">
+  <div class="kpi"><p class="kpi-label">Total sales</p><p class="kpi-value">{{ total_short }}</p><p class="kpi-sub">{{ data.total_sales|floatformat:"2g" }} USD</p></div>
+  <div class="kpi"><p class="kpi-label">Orders</p><p class="kpi-value">{{ data.orders|floatformat:"0g" }}</p><p class="kpi-sub">Sales orders placed</p></div>
+  <div class="kpi"><p class="kpi-label">Average order value</p><p class="kpi-value">{{ avg_order }}</p><p class="kpi-sub">Total sales ÷ orders</p></div>
+  {% if top %}
+  <div class="kpi"><p class="kpi-label">{{ top.label }} share of sales</p><p class="kpi-value">{{ top.share }}</p><p class="kpi-sub">{{ top.amount }}, the top category</p></div>
+  {% else %}
+  <div class="kpi"><p class="kpi-label">Top category</p><p class="kpi-value">—</p><p class="kpi-sub">No sales in this period</p></div>
+  {% endif %}
+</section>
 
-<div class="card">
-  <div class="card-head">
-    <div><h2>Monthly sales</h2><p>SubTotal in USD per month, online vs reseller (S1)</p></div>
-    <div class="line-legend"><span><span class="key key-line online"></span>Online</span><span><span class="key key-line reseller"></span>Reseller</span></div>
-  </div>
-  <div class="chart-box"><canvas id="monthly" role="img" aria-label="Line chart of monthly sales in USD, online and reseller">Monthly sales by channel. The same figures are in the S1 table on the Sales page.</canvas></div>
-</div>
-
-<div class="grid-2">
-  <div class="card">
-    <div class="card-head"><div><h2>Sales by product category</h2><p>Order line totals in USD, largest first (S2)</p></div></div>
-    <ul class="bar-list">
-      {% for c in categories %}
-      <li class="bar-row"><span class="bar-name">{{ c.label }}</span><span class="bar-track"><span class="bar-fill" style="width: {{ c.width }}%"></span></span><span class="bar-value"><b>{{ c.amount }}</b><span>{{ c.share }}</span></span></li>
-      {% empty %}<li class="footnote">No sales in this period.</li>{% endfor %}
-    </ul>
-  </div>
-  <div class="card">
-    <div class="card-head"><div><h2>Stores vs individuals</h2><p>Share of sales by customer type (C1)</p></div></div>
-    <div class="split" role="img" aria-label="Share of sales: {% for t in types %}{{ t.label }} {{ t.share }}{% if not forloop.last %}, {% endif %}{% endfor %}">
-      {% for t in types %}<div class="split-part {{ t.label|lower }}" style="width: {{ t.pct }}%">{% if t.pct >= 12 %}{{ t.share }}{% endif %}</div>{% endfor %}
+<div class="chart-row">
+  <section class="card">
+    <div class="card-head"><h2>Customer type</h2><span class="chip">{{ period }}</span></div>
+    {% if types %}
+    <div class="donut">
+      <canvas id="types-chart" role="img" aria-label="Donut chart of sales by customer type: {% for t in types %}{{ t.label }} {{ t.share }}{% if not forloop.last %}, {% endif %}{% endfor %}"></canvas>
+      <div class="donut-center"><b>{{ total_short }}</b><span>Total sales</span></div>
     </div>
-    <ul class="legend">
-      {% for t in types %}<li><span class="key {{ t.label|lower }}"></span>{{ t.label }}<span class="amt">{{ t.amount }}<span>{{ t.share }}</span></span></li>
-      {% empty %}<li class="footnote">No sales in this period.</li>{% endfor %}
-    </ul>
-  </div>
+    <ul class="legend">{% for t in types %}<li title="{{ t.exact }} USD"><span class="dot {{ t.label|slugify }}"></span>{{ t.label }} <b>{{ t.amount }}</b> <span class="pct">{{ t.share }}</span></li>{% endfor %}</ul>
+    {% else %}<p class="empty-note">No sales in this period.</p>{% endif %}
+  </section>
+
+  <section class="card">
+    <div class="card-head"><h2>Product category</h2><span class="chip">{{ period }}</span></div>
+    {% if categories %}
+    <div class="donut">
+      <canvas id="categories-chart" role="img" aria-label="Donut chart of sales by product category: {% for c in categories %}{{ c.label }} {{ c.share }}{% if not forloop.last %}, {% endif %}{% endfor %}"></canvas>
+      <div class="donut-center"><b>{{ top.share }}</b><span>{{ top.label }}</span></div>
+    </div>
+    <ul class="legend">{% for c in categories %}<li title="{{ c.exact }} USD"><span class="dot {{ c.label|slugify }}"></span>{{ c.label }} <b>{{ c.amount }}</b> <span class="pct">{{ c.share }}</span></li>{% endfor %}</ul>
+    {% else %}<p class="empty-note">No sales in this period.</p>{% endif %}
+  </section>
+
+  <section class="card">
+    <div class="card-head"><h2>Monthly sales</h2><span class="chip">{{ period }}</span></div>
+    <div class="line-legend"><span><span class="dot online"></span>Online</span><span><span class="dot reseller"></span>Reseller</span></div>
+    <div class="chart-box"><canvas id="monthly-chart" role="img" aria-label="Line chart of monthly sales in USD, online and reseller">Monthly sales by channel. The same figures are in the S1 table on the Sales page.</canvas></div>
+  </section>
 </div>
-<p class="footnote">Sales = SubTotal in USD (after discounts, before tax and freight). Category sales = order line totals. Sources: S1, S2 and C1.</p>
+
+<section class="card">
+  <div class="card-head">
+    <div><h2>Sales by territory</h2><p>Where the orders came from · {{ period }}</p></div>
+    <label class="search">{% include "reports/icon.html" with name="search" %}<span class="sr-only">Search territory or region</span><input type="search" id="territory-search" placeholder="Search territory or region" autocomplete="off"></label>
+  </div>
+  {% if territories %}
+  <div class="table-wrap"><table class="data">
+    <thead><tr><th>Territory</th><th>Region</th><th class="num">Orders</th><th class="num">Sales</th><th class="share-cell">Share of sales</th></tr></thead>
+    <tbody id="territory-rows">{% for t in territories %}
+      <tr><td class="strong">{{ t.label }}</td><td class="soft">{{ t.region }}</td><td class="num">{{ t.orders|floatformat:"0g" }}</td><td class="num" title="{{ t.exact }} USD">{{ t.amount }}</td>
+        <td class="share-cell"><div class="share"><span class="share-bar"><span style="width: {{ t.width|stringformat:'.1f' }}%"></span></span> <span class="pct">{{ t.share }}</span></div></td></tr>{% endfor %}
+    </tbody>
+  </table></div>
+  <p class="empty-note" id="territory-empty" hidden>No territory matches your search.</p>
+  {% else %}<p class="empty-note">No sales in this period.</p>{% endif %}
+</section>
+<p class="footnote">Sales = SubTotal in USD (after discounts, before tax and freight). Category sales = order line totals. Sources: S1, S2, C1 and Sales.SalesTerritory. Hover a legend row or amount for the exact figure.</p>
 
 {{ data|json_script:"dashboard-data" }}
 <script>
-const d = JSON.parse(document.getElementById("dashboard-data").textContent);
-const BLUE = "#2a78d6", ORANGE = "#eb6834", GRID = "#eceef2";
-const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
-const usd = v => "$" + Math.round(v).toLocaleString("en-US");
-const usdShort = v => v >= 1e6 ? "$" + +(v / 1e6).toFixed(1) + "M" : v >= 1e3 ? "$" + Math.round(v / 1e3) + "K" : "$" + v;
-const monthName = label => { const [y, m] = label.split("-"); return MONTHS[m - 1] + " " + y; };
-const oneYear = new Set(d.monthly.labels.map(l => l.slice(0, 4))).size === 1;
+(() => {
+  const d = JSON.parse(document.getElementById("dashboard-data").textContent);
+  // Colour follows the name, never the rank, so a filter can't repaint a series.
+  const COLORS = {Online: "#1baf7a", Individual: "#1baf7a", Reseller: "#eda100", Store: "#eda100",
+                  Bikes: "#6250d6", Components: "#eb6834", Clothing: "#2a78d6", Accessories: "#e87ba4"};
+  const colour = name => COLORS[name] || "#9aa3b5";
+  const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+  const usd = v => "$" + Math.round(v).toLocaleString("en-US");
+  const usdShort = v => v >= 1e6 ? "$" + +(v / 1e6).toFixed(1) + "M" : v >= 1e3 ? "$" + Math.round(v / 1e3) + "K" : "$" + Math.round(v);
+  const monthName = label => { const [y, m] = label.split("-"); return MONTHS[m - 1] + " " + y; };
+  const oneYear = new Set(d.monthly.labels.map(l => l.slice(0, 4))).size === 1;
+  const animation = matchMedia("(prefers-reduced-motion: reduce)").matches ? false : {duration: 700};
+  const tooltip = {backgroundColor: "#1c2230", padding: 10, cornerRadius: 10, boxPadding: 6, usePointStyle: true};
 
-Chart.defaults.font.family = getComputedStyle(document.body).fontFamily;
-Chart.defaults.color = "#6b7280";
+  function donut(id, labels, values) {
+    const canvas = document.getElementById(id);
+    if (!canvas) return;
+    const pairs = labels.map((l, i) => [l, values[i]]).sort((a, b) => b[1] - a[1]);
+    const total = values.reduce((a, b) => a + b, 0);
+    new Chart(canvas, {
+      type: "doughnut",
+      data: {labels: pairs.map(p => p[0]), datasets: [{data: pairs.map(p => p[1]), backgroundColor: pairs.map(p => colour(p[0])),
+             borderColor: "#fff", borderWidth: 3, borderRadius: 4, hoverOffset: 6}]},
+      options: {cutout: "74%", maintainAspectRatio: false, animation,
+                plugins: {legend: {display: false}, tooltip: {...tooltip, callbacks: {
+                  label: c => `${usd(c.raw)}  ${c.label} (${(c.raw / total * 100).toFixed(1)}%)`}}}},
+    });
+  }
 
-// A 1px line under the pointer, so the reader aims at a month instead of at a 2px line.
-const hoverLine = {id: "hoverLine", afterDatasetsDraw(chart) {
-  const active = chart.tooltip.getActiveElements();
-  if (!active.length) return;
-  const x = active[0].element.x, {top, bottom} = chart.chartArea, ctx = chart.ctx;
-  ctx.save(); ctx.strokeStyle = "#c3c7cf"; ctx.lineWidth = 1;
-  ctx.beginPath(); ctx.moveTo(x, top); ctx.lineTo(x, bottom); ctx.stroke(); ctx.restore();
-}};
-const series = (label, data, color) => ({label, data, borderColor: color, backgroundColor: color, borderWidth: 2,
-  pointRadius: 0, pointHoverRadius: 5, pointHoverBorderWidth: 2, pointHoverBorderColor: "#fff",
-  cubicInterpolationMode: "monotone", tension: 0.3});
+  // A soft column behind the hovered month, drawn under the lines.
+  const hoverBand = {id: "hoverBand", beforeDatasetsDraw(chart) {
+    const active = chart.tooltip.getActiveElements();
+    if (!active.length) return;
+    const {top, bottom, width} = chart.chartArea, ctx = chart.ctx;
+    const w = Math.max(10, width / Math.max(chart.data.labels.length, 1) * 0.8), x = active[0].element.x - w / 2;
+    ctx.save(); ctx.fillStyle = "rgba(28, 34, 48, 0.06)"; ctx.beginPath();
+    ctx.roundRect ? ctx.roundRect(x, top, w, bottom - top, 6) : ctx.rect(x, top, w, bottom - top);
+    ctx.fill(); ctx.restore();
+  }};
+  const series = (label, data) => ({label, data, borderColor: colour(label), backgroundColor: colour(label), borderWidth: 2.5,
+    pointRadius: 0, pointHoverRadius: 5, pointHoverBackgroundColor: "#1c2230", pointHoverBorderColor: "#fff", pointHoverBorderWidth: 2,
+    cubicInterpolationMode: "monotone"});
 
-new Chart(document.getElementById("monthly"), {
-  type: "line",
-  data: {labels: d.monthly.labels, datasets: [series("Online", d.monthly.online, BLUE), series("Reseller", d.monthly.reseller, ORANGE)]},
-  plugins: [hoverLine],
-  options: {
-    maintainAspectRatio: false,
-    animation: matchMedia("(prefers-reduced-motion: reduce)").matches ? false : {duration: 700},
-    interaction: {mode: "index", intersect: false},
-    plugins: {
-      legend: {display: false},
-      tooltip: {backgroundColor: "#111827", padding: 10, cornerRadius: 8, boxPadding: 6, usePointStyle: true,
-        callbacks: {title: items => monthName(items[0].label), label: c => `${usd(c.raw)}  ${c.dataset.label}`,
-                    labelPointStyle: () => ({pointStyle: "line", rotation: 0})}},
-    },
-    scales: {
-      y: {beginAtZero: true, border: {display: false}, grid: {color: GRID}, ticks: {callback: usdShort, maxTicksLimit: 6}},
-      x: {grid: {display: false}, border: {color: "#d1d5db"}, ticks: {autoSkip: false, maxRotation: 0, callback(value, i) {
-        const [y, m] = this.getLabelForValue(value).split("-");
-        if (oneYear) return MONTHS[m - 1];
-        if (i === 0) return MONTHS[m - 1] + " " + y;
-        return m === "01" ? y : "";
-      }}},
-    },
-  },
-});
+  function draw() {
+    Chart.defaults.font.family = getComputedStyle(document.body).fontFamily;
+    Chart.defaults.color = "#636b7d";
+    donut("types-chart", d.customer_types.labels, d.customer_types.sales);
+    donut("categories-chart", d.categories.labels, d.categories.sales);
+    new Chart(document.getElementById("monthly-chart"), {
+      type: "line",
+      data: {labels: d.monthly.labels, datasets: [series("Online", d.monthly.online), series("Reseller", d.monthly.reseller)]},
+      plugins: [hoverBand],
+      options: {
+        maintainAspectRatio: false, animation,
+        interaction: {mode: "index", intersect: false},
+        plugins: {legend: {display: false}, tooltip: {...tooltip, callbacks: {
+          title: items => monthName(items[0].label), label: c => `${usd(c.raw)}  ${c.dataset.label}`,
+          labelPointStyle: () => ({pointStyle: "circle", rotation: 0})}}},
+        scales: {
+          y: {beginAtZero: true, border: {display: false}, grid: {color: "#eef0f3"}, ticks: {callback: usdShort, maxTicksLimit: 6, padding: 8}},
+          x: {border: {display: false}, grid: {display: false}, ticks: {autoSkip: false, maxRotation: 0, padding: 6, callback(value, i) {
+            const [y, m] = this.getLabelForValue(value).split("-");
+            if (oneYear) return MONTHS[m - 1];
+            if (i === 0) return MONTHS[m - 1] + " " + y;
+            return m === "01" ? y : "";
+          }}},
+        },
+      },
+    });
+  }
+  document.fonts ? document.fonts.ready.then(draw) : draw();
+
+  const search = document.getElementById("territory-search"), rows = [...document.querySelectorAll("#territory-rows tr")];
+  const empty = document.getElementById("territory-empty");
+  search.addEventListener("input", () => {
+    const q = search.value.trim().toLowerCase();
+    let shown = 0;
+    rows.forEach(r => { const hit = r.textContent.toLowerCase().includes(q); r.hidden = !hit; shown += hit; });
+    if (empty) empty.hidden = shown > 0 || !rows.length;
+  });
+})();
 </script>
 {% endblock %}
