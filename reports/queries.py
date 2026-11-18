@@ -175,7 +175,7 @@ def parse_year(value):
 
 
 def dashboard_data(year):
-    """The 3 dashboard charts (from S1, S2 and C1) plus the total, for one year or all years (None)."""
+    """The dashboard: totals, the 3 charts (from S1, S2 and C1) and sales by territory, for one year or all years (None)."""
     where, params = ("WHERE YEAR(h.OrderDate) = %s", [year]) if year else ("", [])
     _, totals = run(f"SELECT COUNT(*), SUM(h.SubTotal) FROM Sales.SalesOrderHeader AS h {where}", params)
     _, monthly = run(f"""SELECT YEAR(h.OrderDate), MONTH(h.OrderDate),
@@ -198,6 +198,12 @@ JOIN Sales.Customer AS c ON c.CustomerID = h.CustomerID
 {where}
 GROUP BY CASE WHEN c.StoreID IS NULL THEN 'Individual' ELSE 'Store' END
 ORDER BY 1""", params)
+    _, territories = run(f"""SELECT t.Name, t.[Group], COUNT(*), SUM(h.SubTotal)
+FROM Sales.SalesOrderHeader AS h
+JOIN Sales.SalesTerritory AS t ON t.TerritoryID = h.TerritoryID
+{where}
+GROUP BY t.Name, t.[Group]
+ORDER BY 4 DESC""", params)
 
     months = {}
     for y, m, channel, sales in monthly:
@@ -211,6 +217,8 @@ ORDER BY 1""", params)
                     "reseller": [v["Reseller"] for v in months.values()]},
         "categories": {"labels": [c for c, _ in categories], "sales": [float(s) for _, s in categories]},
         "customer_types": {"labels": [t for t, _ in types], "sales": [float(s) for _, s in types]},
+        "territories": {"labels": [t[0] for t in territories], "regions": [t[1] for t in territories],
+                        "orders": [t[2] for t in territories], "sales": [float(t[3]) for t in territories]},
     }
 
 

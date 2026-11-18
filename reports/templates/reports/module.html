@@ -1,16 +1,25 @@
 {% extends "base.html" %}
 {% block title %}{{ heading }}{% endblock %}
-{% block content %}
-<h1>{{ heading }}</h1>
-<p class="note">Live from AdventureWorks2019 through the read only aw_app login. All amounts in USD as stored.</p>
-{% for s in sections %}
-<div class="card">
-  <h2>{{ s.code }} · {{ s.title }}</h2>
-  <p class="note">{{ s.note }}</p>
-  <div class="table-wrap"><table>
-    <tr>{% for c in s.columns %}<th>{{ c }}</th>{% endfor %}</tr>
-    {% for row in s.rows %}<tr>{% for v in row %}<td>{{ v|default_if_none:"" }}</td>{% endfor %}</tr>{% endfor %}
-  </table></div>
+{% block band %}
+<div class="band-row">
+  <div><h1>{{ heading }}</h1><p class="band-sub">Live from AdventureWorks2019 through the read-only aw_app login · amounts in USD as stored</p></div>
+  <nav class="subnav" aria-label="Queries on this page">{% for s in sections %}<a href="#{{ s.code }}">{{ s.code }}</a>{% endfor %}</nav>
 </div>
+{% endblock %}
+{% block content %}
+{% for s in sections %}
+<section class="card" id="{{ s.code }}">
+  <div class="card-head">
+    <div>
+      <h2 class="card-title"><span class="badge">{{ s.code }}</span> {{ s.title }}</h2>
+      {% if s.note %}<p>{{ s.note }}</p>{% endif %}
+    </div>
+  </div>
+  <div class="table-wrap"><table class="data">
+    <thead><tr>{% for name, is_num in s.table.head %}<th{% if is_num %} class="num"{% endif %}>{{ name }}</th>{% endfor %}</tr></thead>
+    <tbody>{% for row in s.table.rows %}<tr>{% for text, is_num in row %}<td{% if is_num %} class="num"{% endif %}>{{ text }}</td>{% endfor %}</tr>{% endfor %}</tbody>
+  </table></div>
+  <p class="footnote">{{ s.rows|length }} row{{ s.rows|length|pluralize }}</p>
+</section>
 {% endfor %}
 {% endblock %}

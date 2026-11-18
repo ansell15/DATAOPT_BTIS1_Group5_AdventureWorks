@@ -5,15 +5,18 @@ from io import StringIO
 from unittest.mock import patch
 
 from django.contrib.auth.models import Group, User
+from django.contrib.staticfiles import finders
 from django.core.management import CommandError, call_command
-from django.db import DatabaseError
+from django.db import DatabaseError, InterfaceError
 from django.http import HttpResponse
 from django.test import SimpleTestCase, TestCase, override_settings
-from django.urls import include, path
+from django.urls import path
 
 from awreports.routers import AdventureWorksRouter
+from awreports.urls import urlpatterns as app_urlpatterns
 from reports.queries import dashboard_data, parse_year, prepared_queries
 from reports.roles import FINANCE_ROLES, user_role, role_required
+from reports.views import bars, table, usd_compact
 
 
 class RouterTests(SimpleTestCase):
@@ -34,11 +37,8 @@ def finance_probe(request):
     return HttpResponse("ok")
 
 
-# Test-only URLs: one view behind the finance rule.
-urlpatterns = [
-    path("accounts/", include("django.contrib.auth.urls")),
-    path("probe/", finance_probe),
-]
+# Test-only URLs: the app's own (the sidebar links to them by name) plus one view behind the finance rule.
+urlpatterns = app_urlpatterns + [path("probe/", finance_probe)]
 
 
 def make_user(username, role=None, **extra):
@@ -79,6 +79,20 @@ class LoginPageTests(TestCase):
     def test_login_page_renders(self):
         response = self.client.get("/accounts/login/")
         self.assertContains(response, "Sign in")
+
+    def test_login_page_has_no_top_bar(self):
+        response = self.client.get("/accounts/login/")
+        self.assertNotContains(response, 'class="topbar"')
+        self.assertNotContains(response, "Log out")
+
+    def test_font_is_bundled(self):
+        # The demo runs offline, so the font must ship with the app.
+        self.assertIsNotNone(finders.find("reports/fonts/plus-jakarta-sans-latin-wght-normal.woff2"))
+
+    def test_signed_in_user_is_sent_to_dashboard(self):
+        self.client.force_login(make_user("emp", "Employee"))
+        response = self.client.get("/accounts/login/")
+        self.assertRedirects(response, "/", fetch_redirect_response=False)
 
     def test_wrong_password_stays_on_login(self):
         make_user("emp", "Employee")
@@ -127,8 +141,41 @@ class ModulePageTests(TestCase):
 
     @patch("reports.views.queries.sales_report", side_effect=DatabaseError("server down"))
     def test_db_down_returns_503(self, _):
-        response = self.client.get("/sales/")
+        # The cause goes to the runserver console, so it can be read during the demo.
+        with self.assertLogs("reports.views", "ERROR"):
+            response = self.client.get("/sales/")
         self.assertEqual(response.status_code, 503)
+        self.assertContains(response, "database unavailable", status_code=503)
+
+    @patch("reports.views.connections")
+    def test_connection_check_login_failure_is_503(self, connections):
+        connections.__getitem__.return_value.cursor.side_effect = InterfaceError("Login failed for user")
+        with self.assertLogs("reports.views", "ERROR"):
+            response = self.client.get("/connection-check/")
+        self.assertContains(response, "database unavailable", status_code=503)
+
+    @patch("reports.views.queries.sales_report", return_value=[
+        {"code": "S1", "title": "t", "note": "", "columns": ["OrderYear", "Orders", "SalesAmount"],
+         "rows": [(2013, 12345, Decimal("1234.5"))]}])
+    def test_tables_format_numbers(self, _):
+        response = self.client.get("/sales/")
+        self.assertContains(response, '<td class="num">12,345</td>', html=True)
+        self.assertContains(response, '<td class="num">1,234.50</td>', html=True)
+        self.assertContains(response, '<td class="num">2013</td>', html=True)
+
+    @patch("reports.views.queries.sales_report", return_value=[fake_section("S1")])
+    def test_current_page_is_marked_in_top_bar(self, _):
+        html = self.client.get("/sales/").content.decode()
+        self.assertIn('class="topbar"', html)
+        self.assertRegex(html, r'href="/sales/"[^>]*aria-current="page"')
+        self.assertEqual(html.count('aria-current="page"'), 1)
+        self.assertIn("reports/app.css", html)
+
+    # A wrong aw_app password raises InterfaceError, which is not a DatabaseError.
+    @patch("reports.views.queries.sales_report", side_effect=InterfaceError("Login failed for user"))
+    def test_login_failure_shows_friendly_503(self, _):
+        with self.assertLogs("reports.views", "ERROR"):
+            response = self.client.get("/sales/")
         self.assertContains(response, "database unavailable", status_code=503)
 
 
@@ -157,6 +204,51 @@ class FinancePageTests(TestCase):
         self.assertContains(response, "Co7")
 
 
+class PresentationHelperTests(SimpleTestCase):
+    def test_usd_compact(self):
+        self.assertEqual(usd_compact(109846381.4), "$109.85M")
+        self.assertEqual(usd_compact(1_250_000_000), "$1.25B")
+        self.assertEqual(usd_compact(20400.0), "$20.4K")
+        self.assertEqual(usd_compact(950.0), "$950")
+
+    def test_usd_compact_moves_up_a_unit_when_rounding_reaches_1000(self):
+        self.assertEqual(usd_compact(999_950), "$1.00M")
+        self.assertEqual(usd_compact(999.5), "$1.0K")
+        self.assertEqual(usd_compact(Decimal("1500")), "$1.5K")
+
+    def test_usd_compact_keeps_the_smaller_unit_until_it_would_read_1000(self):
+        self.assertEqual(usd_compact(960), "$960")
+        self.assertEqual(usd_compact(996_000), "$996.0K")
+        self.assertEqual(usd_compact(999_940_000), "$999.94M")
+
+    def test_bars_keep_the_exact_amount(self):
+        self.assertEqual(bars(["A"], [1234.5])[0]["exact"], "1,234.50")
+
+    def test_bars_share_and_width(self):
+        rows = bars(["Bikes", "Components"], [75.0, 25.0])
+        self.assertEqual([r["share"] for r in rows], ["75.0%", "25.0%"])
+        self.assertEqual([r["width"] for r in rows], [100.0, 33.3])
+        self.assertEqual(rows[0]["amount"], "$75")
+
+    def test_bars_all_zero(self):
+        self.assertEqual(bars(["A"], [0.0])[0]["share"], "0.0%")
+
+    def test_table_formats_and_aligns(self):
+        t = table(["OrderYear", "Orders", "SalesAmount", "Name"],
+                  [(2013, 12345, Decimal("1234.5"), "x"), (2014, 5, Decimal("2"), None)])
+        self.assertEqual(t["head"], [("OrderYear", True), ("Orders", True), ("SalesAmount", True), ("Name", False)])
+        self.assertEqual(t["rows"][0], [("2013", True), ("12,345", True), ("1,234.50", True), ("x", False)])
+        self.assertEqual(t["rows"][1], [("2014", True), ("5", True), ("2.00", True), ("", False)])
+
+    def test_table_counts_get_separators_years_and_ids_do_not(self):
+        t = table(["Orders", "OrderYear", "OrderMonth", "SalesPersonID"], [(1600, 2013, 12, 1001)])
+        self.assertEqual([text for text, _ in t["rows"][0]], ["1,600", "2013", "12", "1001"])
+
+    def test_table_numeric_check_skips_none(self):
+        t = table(["Territory", "Orders"], [(None, 3), ("Canada", 4)])
+        self.assertEqual(t["head"], [("Territory", False), ("Orders", True)])
+
+
 class ParseYearTests(SimpleTestCase):
     def test_valid_year(self):
         self.assertEqual(parse_year("2013"), 2013)
@@ -173,9 +265,12 @@ class DashboardDataTests(SimpleTestCase):
             "monthly": (["Y", "M", "Channel", "Sales"], [(2013, 1, "Online", Decimal("1.25"))]),
             "categories": (["Category", "Sales"], [("Bikes", Decimal("9.99"))]),
             "types": (["Type", "Sales"], [("Store", Decimal("3.00"))]),
+            "territories": (["T", "G", "O", "S"], [("Southwest", "North America", 3, Decimal("5.50"))]),
         }
         with patch("reports.queries.run", side_effect=list(rows.values())):
             data = dashboard_data(2013)
+        self.assertEqual(data["territories"], {"labels": ["Southwest"], "regions": ["North America"],
+                                               "orders": [3], "sales": [5.5]})
         self.assertEqual(data["total_sales"], 100.5)
         self.assertEqual(data["orders"], 10)
         self.assertEqual(data["monthly"], {"labels": ["2013-01"], "online": [1.25], "reseller": [0.0]})
@@ -184,7 +279,7 @@ class DashboardDataTests(SimpleTestCase):
         json.dumps(data)
 
     def test_year_is_passed_as_parameter(self):
-        results = [([], [(0, None)]), ([], []), ([], []), ([], [])]
+        results = [([], [(0, None)]), ([], []), ([], []), ([], []), ([], [])]
         with patch("reports.queries.run", side_effect=results) as run:
             dashboard_data(2012)
         self.assertTrue(all(call.args[1] == [2012] for call in run.call_args_list))
@@ -192,6 +287,12 @@ class DashboardDataTests(SimpleTestCase):
 
 EMPTY_DASHBOARD = {"total_sales": 0.0, "orders": 0, "monthly": {"labels": [], "online": [], "reseller": []},
                    "categories": {"labels": [], "sales": []}, "customer_types": {"labels": [], "sales": []}}
+EMPTY_DASHBOARD["territories"] = {"labels": [], "regions": [], "orders": [], "sales": []}
+REAL_DASHBOARD = {**EMPTY_DASHBOARD, "orders": 31465, "total_sales": 109846381.4,
+                  "categories": {"labels": ["Bikes", "Components"], "sales": [94651172.7, 15195208.7]},
+                  "customer_types": {"labels": ["Individual", "Store"], "sales": [29358677.22, 80487704.18]},
+                  "territories": {"labels": ["Southwest", "Canada"], "regions": ["North America", "North America"],
+                                  "orders": [6224, 4067], "sales": [24184000.0, 16355000.0]}}
 
 
 class DashboardPageTests(TestCase):
@@ -210,6 +311,43 @@ class DashboardPageTests(TestCase):
         response = self.client.get("/?year=abc")
         self.assertEqual(response.status_code, 200)
         data.assert_called_once_with(None)
+
+    @patch("reports.views.queries.dashboard_data", return_value=REAL_DASHBOARD)
+    def test_kpis_are_formatted(self, _):
+        response = self.client.get("/")
+        for text in ("$109.85M", "109,846,381.40", "31,465", "$3,491.07", "86.2%", "73.3%",
+                     "Hi, emp", "Bikes share of sales", "Southwest", "6,224"):
+            self.assertContains(response, text)
+
+    @patch("reports.views.queries.dashboard_data", return_value=REAL_DASHBOARD)
+    def test_customer_types_largest_first(self, _):
+        self.assertEqual([t["label"] for t in self.client.get("/").context["types"]], ["Store", "Individual"])
+
+    @patch("reports.views.queries.dashboard_data", return_value=EMPTY_DASHBOARD)
+    def test_no_orders_shows_dash_not_error(self, _):
+        response = self.client.get("/?year=2013")
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.context["avg_order"], "—")
+        self.assertIsNone(response.context["top"])
+        self.assertContains(response, '<p class="kpi-value">—</p>', html=True)
+        self.assertContains(response, "No sales in this period.")
+        self.assertNotContains(response, 'id="territory-empty"')
+
+    @patch("reports.views.queries.dashboard_data", return_value=EMPTY_DASHBOARD)
+    def test_partial_year_chip_is_short(self, _):
+        # The band already says "partial year"; a longer chip wrapped in the card header at 1280px.
+        self.assertEqual(self.client.get("/?year=2011").context["period"], "2011")
+
+    @patch("reports.views.queries.dashboard_data", return_value=EMPTY_DASHBOARD)
+    def test_selected_year_button_is_marked(self, _):
+        html = self.client.get("/?year=2013").content.decode()
+        self.assertRegex(html, r'href="\?year=2013"[^>]*aria-current="page"')
+
+    @patch("reports.views.queries.dashboard_data", side_effect=InterfaceError("Login failed for user"))
+    def test_dashboard_db_error_is_503(self, _):
+        with self.assertLogs("reports.views", "ERROR"):
+            response = self.client.get("/")
+        self.assertContains(response, "database unavailable", status_code=503)
 
 
 class DeniedPageTests(TestCase):

@@ -1,6 +1,12 @@
 {% extends "base.html" %}
 {% block title %}Database unavailable{% endblock %}
 {% block content %}
-<h1>AdventureWorks database unavailable</h1>
-<p>The app could not reach SQL Server. Check that the SQL Server service is running and that the values in .env are right, then reload this page.</p>
+<div class="card empty-state">
+  <div class="empty-icon">{% include "reports/icon.html" with name="database" %}</div>
+  <p class="eyebrow">Error 503</p>
+  <h1>AdventureWorks database unavailable</h1>
+  <p>The app could not reach SQL Server.</p>
+  <p class="note">Check that the SQL Server service is running and that the values in .env are right, then reload this page.</p>
+  <a class="btn btn-ghost" href="">Reload page</a>
+</div>
 {% endblock %}
