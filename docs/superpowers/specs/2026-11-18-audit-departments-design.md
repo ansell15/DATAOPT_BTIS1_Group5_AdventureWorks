@@ -21,11 +21,11 @@ Sir Bob's PR1 comments asked for audit logs (required) and RBAC that covers more
 
 ## Decisions
 - Permissions (app `reports`, unmanaged model `ReportAccess`): `view_dashboard`, `view_sales`, `view_customers`, `view_revenue_loss`, `view_cost`. The Audit log page uses `reports.view_auditlog` (the AuditLog model's default view permission).
-- Role grants, set once when the group is first created (after migrate), never overwritten:
+- Role grants, filled after migrate into any role group that has no permissions; a group with permissions is never overwritten:
   - Administrator: all of the above plus `view_auditlog` (admin1 is also a superuser).
   - Manager, Supervisor: dashboard, sales, customers, revenue and loss, cost.
   - Employee: dashboard, sales, customers.
-- `/connection-check/` needs `view_dashboard`.
+- `/connection-check/` needs `view_dashboard`. `/` sends a user without the dashboard to their first allowed page; a user with no pages gets the 403.
 - Any group whose name is not one of the 4 roles is a department. The top bar shows "Role · Department", the department alone, or "No role".
 - `seed_roles` also creates example departments and one demo user each (password from DEMO_PASSWORD):
   - Sales and Marketing (dashboard, sales, customers): `marketing1`, department only.

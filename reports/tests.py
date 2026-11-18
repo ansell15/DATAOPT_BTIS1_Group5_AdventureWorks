@@ -551,3 +551,37 @@ class AuditLogTests(TestCase):
         self.assertNotContains(self.client.get("/cost/"), 'href="/audit-log/"')
         self.client.force_login(make_user("root", is_superuser=True, is_staff=True))
         self.assertContains(self.client.get("/cost/"), 'href="/audit-log/"')
+
+
+class ReviewFixTests(TestCase):
+    databases = {"default"}
+
+    def test_department_without_dashboard_goes_to_first_allowed_page(self):
+        user = make_user("clerk")
+        user.groups.add(make_department("Finance clerks", "view_revenue_loss", "view_cost"))
+        self.client.force_login(user)
+        self.assertRedirects(self.client.get("/"), "/revenue-loss/", fetch_redirect_response=False)
+
+    def test_user_with_no_pages_still_gets_403_on_home(self):
+        self.client.force_login(make_user("nobody"))
+        self.assertEqual(self.client.get("/").status_code, 403)
+
+    def test_empty_role_group_is_refilled(self):
+        employee = Group.objects.get_or_create(name="Employee")[0]
+        employee.permissions.clear()
+        ensure_role_groups()
+        self.assertEqual(set(employee.permissions.values_list("codename", flat=True)),
+                         {"view_dashboard", "view_sales", "view_customers"})
+
+    def test_anonymous_403_is_logged(self):
+        from django.test import Client
+        from reports.models import AuditLog
+        Client(enforce_csrf_checks=True).post("/accounts/login/", {"username": "x", "password": "y"})
+        entry = AuditLog.objects.get(action="denied")
+        self.assertEqual((entry.status, entry.user, entry.path), (403, None, "/accounts/login/"))
+
+    @patch.dict(os.environ, {"DEMO_PASSWORD": "demo-pass-123"})
+    def test_seed_fills_an_existing_empty_department(self):
+        Group.objects.create(name="Finance")
+        call_command("seed_roles", stdout=StringIO())
+        self.assertTrue(User.objects.get(username="finance1").has_perm("reports.view_cost"))

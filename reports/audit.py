@@ -36,7 +36,7 @@ def _login_failed(sender, credentials, request=None, **kwargs):
 
 
 class AuditMiddleware:
-    """Logs pages opened and every 403 for signed-in users. Anonymous visits only reach the login page."""
+    """Logs every 403, and pages opened by signed-in users. Other anonymous visits only reach the login page."""
 
     def __init__(self, get_response):
         self.get_response = get_response
@@ -44,10 +44,10 @@ class AuditMiddleware:
     def __call__(self, request):
         response = self.get_response(request)
         user = getattr(request, "user", None)
-        if user is None or not user.is_authenticated:
-            return response
         if response.status_code == 403:
             record(request, "denied", user=user, status=403)
+        elif user is None or not user.is_authenticated:
+            return response
         elif request.method == "GET" and getattr(request.resolver_match, "url_name", None) in APP_PAGES:
             record(request, "page_view", user=user, status=response.status_code)
         return response

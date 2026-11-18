@@ -22,8 +22,8 @@ def page_permissions(codenames):
 
 
 def ensure_role_groups():
-    """Give each role its pages when the group is first made. An existing group is left alone,
-    so permission changes made in User Management survive the next migrate."""
+    """Give a role group its default pages when it has none (new, or made before page permissions
+    existed). A group with any permissions is left alone, so changes made in User Management survive migrate."""
     for name, codenames in ROLE_PERMS.items():
         group = Group.objects.filter(name=name).first() or Group.objects.create(name=name)
         if not group.permissions.exists():

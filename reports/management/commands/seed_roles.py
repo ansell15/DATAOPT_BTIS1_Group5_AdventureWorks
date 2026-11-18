@@ -29,8 +29,9 @@ class Command(BaseCommand):
             raise CommandError("Set DEMO_PASSWORD in .env first.")
         ensure_role_groups()
         for name, codenames in DEPARTMENTS.items():
-            group, created = Group.objects.get_or_create(name=name)
-            if created:
+            group, _ = Group.objects.get_or_create(name=name)
+            # Same rule as the roles: fill an empty group, leave one admin has set up alone.
+            if not group.permissions.exists():
                 group.permissions.set(page_permissions(codenames))
         users = {u: [r] for u, r in DEMO_USERS.items()}
         users.update({u: [g for g in (r, d) if g] for u, (r, d) in DEPARTMENT_USERS.items()})

@@ -6,7 +6,9 @@ from decimal import Decimal
 from django.db import Error, connections
 from django.contrib.admin.models import LogEntry
 from django.core.paginator import Paginator
-from django.shortcuts import render
+from django.contrib.auth.decorators import login_required
+from django.core.exceptions import PermissionDenied
+from django.shortcuts import redirect, render
 
 from reports import queries
 from reports.models import AuditLog
@@ -88,8 +90,19 @@ def connection_check(request):
     return render(request, "reports/connection_check.html", {"total_orders": total_orders, "rows": rows})
 
 
-@access_required("reports.view_dashboard")
+# Menu order. A department without the dashboard lands on its first page instead of a 403 after sign-in.
+HOME_PAGES = [("reports.view_sales", "sales"), ("reports.view_customers", "customers"),
+              ("reports.view_revenue_loss", "revenue_loss"), ("reports.view_cost", "cost"),
+              ("reports.view_auditlog", "audit_log")]
+
+
+@login_required
 def dashboard(request):
+    if not request.user.has_perm("reports.view_dashboard"):
+        for perm, name in HOME_PAGES:
+            if request.user.has_perm(perm):
+                return redirect(name)
+        raise PermissionDenied
     year = queries.parse_year(request.GET.get("year"))
     try:
         data = queries.dashboard_data(year)
