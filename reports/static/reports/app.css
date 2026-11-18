@@ -232,3 +232,14 @@ pre.code { margin: 0; padding: 18px 20px; overflow-x: auto; border-radius: 12px;
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { transition: none !important; }
 }
+
+/* Audit log */
+.filters { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.filters .search { width: 220px; }
+.select { height: 42px; padding: 0 12px; border: 1px solid var(--border-input); border-radius: 12px; background: #fff; font: inherit; color: var(--text); }
+.select:focus { outline: 2px solid var(--green-ink); outline-offset: 2px; }
+.filters .btn { height: 42px; }
+.tag { display: inline-block; width: 8px; height: 8px; margin-right: 4px; border-radius: 50%; background: #9aa3b5; font-size: 0; vertical-align: middle; }
+.tag-login { background: #1baf7a; } .tag-logout { background: #2a78d6; } .tag-page_view { background: #9aa3b5; }
+.tag-login_failed { background: #eda100; } .tag-denied { background: #d64545; }
+.pager { display: flex; align-items: center; justify-content: center; gap: 14px; padding-top: 16px; color: var(--muted); font-size: 13px; }

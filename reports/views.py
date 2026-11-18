@@ -4,9 +4,12 @@ from decimal import Decimal
 
 # Error, not DatabaseError: a wrong aw_app password raises InterfaceError, which isn't a DatabaseError.
 from django.db import Error, connections
+from django.contrib.admin.models import LogEntry
+from django.core.paginator import Paginator
 from django.shortcuts import render
 
 from reports import queries
+from reports.models import AuditLog
 from reports.roles import access_required
 
 logger = logging.getLogger(__name__)
@@ -152,3 +155,17 @@ def revenue_loss(request):
 @access_required("reports.view_cost")
 def cost(request):
     return _prepared(request, "Cost", "05_cost_samples.sql")
+
+
+@access_required("reports.view_auditlog")
+def audit_log(request):
+    entries = AuditLog.objects.all()
+    user_q, action = request.GET.get("user", "").strip(), request.GET.get("action", "")
+    if user_q:
+        entries = entries.filter(username__icontains=user_q)
+    if action in dict(AuditLog.ACTIONS):
+        entries = entries.filter(action=action)
+    page = Paginator(entries, 50).get_page(request.GET.get("page"))
+    return render(request, "reports/audit_log.html", {
+        "page": page, "actions": AuditLog.ACTIONS, "user_q": user_q, "action": action,
+        "changes": LogEntry.objects.select_related("user", "content_type")[:50]})

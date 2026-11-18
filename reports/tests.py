@@ -472,3 +472,82 @@ class DepartmentAccessTests(TestCase):
         self.assertTrue(finance1.has_perm("reports.view_cost"))
         for name in ("marketing1", "production1"):
             self.assertIsNotNone(user_department(User.objects.get(username=name)))
+
+
+class AuditLogTests(TestCase):
+    databases = {"default"}
+
+    def log(self):
+        from reports.models import AuditLog
+        return AuditLog.objects.order_by("id")
+
+    def test_sign_in_is_logged_with_ip(self):
+        make_user("emp", "Employee")
+        self.client.post("/accounts/login/", {"username": "emp", "password": "pw"}, REMOTE_ADDR="10.0.0.5")
+        entry = self.log().get(action="login")
+        self.assertEqual((entry.username, entry.ip, entry.user.username), ("emp", "10.0.0.5", "emp"))
+
+    def test_failed_sign_in_keeps_typed_username(self):
+        make_user("emp", "Employee")
+        self.client.post("/accounts/login/", {"username": "emp", "password": "wrong"})
+        self.client.post("/accounts/login/", {"username": "ghost", "password": "x"})
+        failed = self.log().filter(action="login_failed")
+        self.assertEqual([e.username for e in failed], ["emp", "ghost"])
+        self.assertTrue(all(e.user is None for e in failed))
+
+    def test_sign_out_is_logged(self):
+        self.client.force_login(make_user("emp", "Employee"))
+        self.client.post("/accounts/logout/")
+        self.assertEqual(self.log().filter(action="logout").get().username, "emp")
+
+    @patch("reports.views.queries.sales_report", return_value=[])
+    def test_page_view_is_logged(self, _):
+        self.client.force_login(make_user("emp", "Employee"))
+        self.client.get("/sales/")
+        entry = self.log().get(action="page_view")
+        self.assertEqual((entry.path, entry.status, entry.username), ("/sales/", 200, "emp"))
+
+    def test_denied_page_is_logged(self):
+        self.client.force_login(make_user("emp", "Employee"))
+        self.client.get("/cost/")
+        entry = self.log().get(action="denied")
+        self.assertEqual((entry.path, entry.status), ("/cost/", 403))
+
+    def test_anonymous_and_static_requests_not_logged(self):
+        self.client.get("/sales/")
+        self.client.force_login(make_user("emp", "Employee"))
+        self.client.get("/static/reports/app.css")
+        # force_login itself is a sign-in, so only page entries must be absent.
+        self.assertFalse(self.log().filter(action__in=["page_view", "denied"]).exists())
+
+    def test_audit_log_page_admin_only(self):
+        self.client.force_login(make_user("mgr", "Manager"))
+        self.assertEqual(self.client.get("/audit-log/").status_code, 403)
+        self.client.force_login(make_user("root", is_superuser=True, is_staff=True))
+        response = self.client.get("/audit-log/")
+        self.assertContains(response, "Audit log")
+        self.assertContains(response, "denied")
+
+    def test_audit_log_filters(self):
+        from reports.models import AuditLog
+        AuditLog.objects.create(username="emp", action="login", path="/accounts/login/")
+        AuditLog.objects.create(username="mgr", action="logout", path="/accounts/logout/")
+        self.client.force_login(make_user("root", is_superuser=True, is_staff=True))
+        response = self.client.get("/audit-log/", {"action": "logout"})
+        self.assertContains(response, "<td>mgr</td>", html=False)
+        self.assertNotContains(response, "<td>emp</td>", html=False)
+        response = self.client.get("/audit-log/", {"user": "em"})
+        self.assertContains(response, "<td>emp</td>", html=False)
+        self.assertNotContains(response, "<td>mgr</td>", html=False)
+
+    def test_audit_log_lists_user_management_changes(self):
+        root = make_user("root", is_superuser=True, is_staff=True)
+        self.client.force_login(root)
+        self.client.post("/admin/auth/group/add/", {"name": "Warehouse"})
+        self.assertContains(self.client.get("/audit-log/"), "Warehouse")
+
+    def test_topbar_link_only_with_permission(self):
+        self.client.force_login(make_user("mgr", "Manager"))
+        self.assertNotContains(self.client.get("/cost/"), 'href="/audit-log/"')
+        self.client.force_login(make_user("root", is_superuser=True, is_staff=True))
+        self.assertContains(self.client.get("/cost/"), 'href="/audit-log/"')

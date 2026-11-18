@@ -10,6 +10,7 @@ urlpatterns = [
     path("customers/", views.customers, name="customers"),
     path("revenue-loss/", views.revenue_loss, name="revenue_loss"),
     path("cost/", views.cost, name="cost"),
+    path("audit-log/", views.audit_log, name="audit_log"),
     # Someone already signed in goes to the dashboard instead of seeing the login form under the top bar.
     path("accounts/login/", auth_views.LoginView.as_view(redirect_authenticated_user=True), name="login"),
     path("accounts/", include("django.contrib.auth.urls")),

@@ -6,7 +6,7 @@
 <title>{% block title %}AdventureWorks Reports{% endblock %} · Group 5</title>
 <link rel="preload" href="{% static 'reports/fonts/plus-jakarta-sans-latin-wght-normal.woff2' %}" as="font" type="font/woff2" crossorigin>
 {# ?v= makes browsers fetch the new stylesheet after a design change instead of a cached one. #}
-<link rel="stylesheet" href="{% static 'reports/app.css' %}?v=navy-2">
+<link rel="stylesheet" href="{% static 'reports/app.css' %}?v=navy-3">
 {% block head %}{% endblock %}
 </head>
 <body{% if user.is_authenticated %} class="app"{% endif %}>
@@ -22,6 +22,7 @@
         {% if perms.reports.view_customers %}<a href="{% url 'customers' %}"{% if page == "customers" %} aria-current="page"{% endif %}>Customer Profile</a>{% endif %}
         {% if perms.reports.view_revenue_loss %}<a href="{% url 'revenue_loss' %}"{% if page == "revenue_loss" %} aria-current="page"{% endif %}>Revenue and Loss</a>{% endif %}
         {% if perms.reports.view_cost %}<a href="{% url 'cost' %}"{% if page == "cost" %} aria-current="page"{% endif %}>Cost</a>{% endif %}
+        {% if perms.reports.view_auditlog %}<a href="{% url 'audit_log' %}"{% if page == "audit_log" %} aria-current="page"{% endif %}>Audit log</a>{% endif %}
         {% if user.is_staff %}<a href="{% url 'admin:index' %}">User Management</a>{% endif %}
       </nav>
       <div class="account">
