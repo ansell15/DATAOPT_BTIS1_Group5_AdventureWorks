@@ -585,3 +585,26 @@ class ReviewFixTests(TestCase):
         Group.objects.create(name="Finance")
         call_command("seed_roles", stdout=StringIO())
         self.assertTrue(User.objects.get(username="finance1").has_perm("reports.view_cost"))
+
+
+class WarmupCommandTests(SimpleTestCase):
+    """Before a demo: run every report query once, so the first page visit isn't the slow one."""
+
+    @patch("reports.queries.dashboard_data")
+    @patch("reports.queries.run", return_value=(["A"], [(1,)]))
+    def test_runs_every_report_and_dashboard_query(self, run, dashboard):
+        from reports import queries
+        out = StringIO()
+        call_command("warmup", stdout=out)
+        self.assertEqual([c.args[0] for c in run.call_args_list],
+                         [sql for _, _, _, sql in queries.SALES + queries.CUSTOMERS])
+        self.assertEqual([c.args[0] for c in dashboard.call_args_list], [None, 2011, 2012, 2013, 2014])
+        text = out.getvalue()
+        for code in ("S1", "S2", "S3", "C1", "C2", "C3", "C4", "Dashboard, all years", "Dashboard, 2013"):
+            self.assertIn(code, text)
+        self.assertIn("Ready", text)
+
+    @patch("reports.queries.run", side_effect=InterfaceError("login failed"))
+    def test_says_when_sql_server_is_unreachable(self, _):
+        with self.assertRaisesMessage(CommandError, "SQL Server"):
+            call_command("warmup", stdout=StringIO())
