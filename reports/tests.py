@@ -89,6 +89,11 @@ class LoginPageTests(TestCase):
         # The demo runs offline, so the font must ship with the app.
         self.assertIsNotNone(finders.find("reports/fonts/plus-jakarta-sans-latin-wght-normal.woff2"))
 
+    def test_signed_in_user_is_sent_to_dashboard(self):
+        self.client.force_login(make_user("emp", "Employee"))
+        response = self.client.get("/accounts/login/")
+        self.assertRedirects(response, "/", fetch_redirect_response=False)
+
     def test_wrong_password_stays_on_login(self):
         make_user("emp", "Employee")
         response = self.client.post("/accounts/login/", {"username": "emp", "password": "wrong"})
