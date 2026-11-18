@@ -4,10 +4,15 @@ from decimal import Decimal
 
 # Error, not DatabaseError: a wrong aw_app password raises InterfaceError, which isn't a DatabaseError.
 from django.db import Error, connections
-from django.shortcuts import render
+from django.contrib.admin.models import LogEntry
+from django.core.paginator import Paginator
+from django.contrib.auth.decorators import login_required
+from django.core.exceptions import PermissionDenied
+from django.shortcuts import redirect, render
 
 from reports import queries
-from reports.roles import FINANCE_ROLES, ROLES, role_required
+from reports.models import AuditLog
+from reports.roles import access_required
 
 logger = logging.getLogger(__name__)
 
@@ -68,7 +73,7 @@ def table(columns, rows):
             "rows": [[(cell(v, i), numeric[i]) for i, v in enumerate(row)] for row in rows]}
 
 
-@role_required(*ROLES)
+@access_required("reports.view_dashboard")
 def connection_check(request):
     """Proof for PR1/PR2: Django reads real AdventureWorks rows through the read only aw_app login."""
     try:
@@ -85,8 +90,19 @@ def connection_check(request):
     return render(request, "reports/connection_check.html", {"total_orders": total_orders, "rows": rows})
 
 
-@role_required(*ROLES)
+# Menu order. A department without the dashboard lands on its first page instead of a 403 after sign-in.
+HOME_PAGES = [("reports.view_sales", "sales"), ("reports.view_customers", "customers"),
+              ("reports.view_revenue_loss", "revenue_loss"), ("reports.view_cost", "cost"),
+              ("reports.view_auditlog", "audit_log")]
+
+
+@login_required
 def dashboard(request):
+    if not request.user.has_perm("reports.view_dashboard"):
+        for perm, name in HOME_PAGES:
+            if request.user.has_perm(perm):
+                return redirect(name)
+        raise PermissionDenied
     year = queries.parse_year(request.GET.get("year"))
     try:
         data = queries.dashboard_data(year)
@@ -119,12 +135,12 @@ def _module(request, heading, report):
     return render(request, "reports/module.html", {"heading": heading, "sections": sections})
 
 
-@role_required(*ROLES)
+@access_required("reports.view_sales")
 def sales(request):
     return _module(request, "Sales", queries.sales_report)
 
 
-@role_required(*ROLES)
+@access_required("reports.view_customers")
 def customers(request):
     return _module(request, "Customer Profile", queries.customer_report)
 
@@ -144,11 +160,25 @@ def _prepared(request, heading, filename):
         "heading": heading, "limitations": FINANCE_LIMITS, "prepared": queries.prepared_queries(filename)})
 
 
-@role_required(*FINANCE_ROLES)
+@access_required("reports.view_revenue_loss")
 def revenue_loss(request):
     return _prepared(request, "Revenue and Loss", "04_revenue_and_loss_samples.sql")
 
 
-@role_required(*FINANCE_ROLES)
+@access_required("reports.view_cost")
 def cost(request):
     return _prepared(request, "Cost", "05_cost_samples.sql")
+
+
+@access_required("reports.view_auditlog")
+def audit_log(request):
+    entries = AuditLog.objects.all()
+    user_q, action = request.GET.get("user", "").strip(), request.GET.get("action", "")
+    if user_q:
+        entries = entries.filter(username__icontains=user_q)
+    if action in dict(AuditLog.ACTIONS):
+        entries = entries.filter(action=action)
+    page = Paginator(entries, 50).get_page(request.GET.get("page"))
+    return render(request, "reports/audit_log.html", {
+        "page": page, "actions": AuditLog.ACTIONS, "user_q": user_q, "action": action,
+        "changes": LogEntry.objects.select_related("user", "content_type")[:50]})

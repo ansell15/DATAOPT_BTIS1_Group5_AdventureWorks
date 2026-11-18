@@ -5,8 +5,8 @@
   <div class="empty-icon">{% include "reports/icon.html" with name="lock" %}</div>
   <p class="eyebrow">Error 403</p>
   <h1>403 · Access denied</h1>
-  <p>Your role ({{ role|default:"no role" }}) is not allowed to open this page.</p>
+  <p>Your access ({% if role and department %}{{ role }} · {{ department }}{% else %}{{ role|default:department|default:"no role" }}{% endif %}) does not include this page.</p>
   <p class="note">This was checked on the server for this request, so typing the address directly does not get around a hidden menu link.</p>
-  {% if role %}<a class="btn btn-ghost" href="{% url 'dashboard' %}">Back to dashboard</a>{% endif %}
+  {% if perms.reports.view_dashboard %}<a class="btn btn-ghost" href="{% url 'dashboard' %}">Back to dashboard</a>{% endif %}
 </div>
 {% endblock %}

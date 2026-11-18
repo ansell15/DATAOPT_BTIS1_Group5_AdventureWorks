@@ -15,7 +15,7 @@ from django.urls import path
 from awreports.routers import AdventureWorksRouter
 from awreports.urls import urlpatterns as app_urlpatterns
 from reports.queries import dashboard_data, parse_year, prepared_queries
-from reports.roles import FINANCE_ROLES, user_role, role_required
+from reports.roles import access_required, ensure_role_groups, user_department, user_role
 from reports.views import bars, table, usd_compact
 
 
@@ -32,7 +32,7 @@ class RouterTests(SimpleTestCase):
         self.assertIs(self.router.allow_migrate("default", "auth"), True)
 
 
-@role_required(*FINANCE_ROLES)
+@access_required("reports.view_cost")
 def finance_probe(request):
     return HttpResponse("ok")
 
@@ -390,3 +390,198 @@ class AdminAccessTests(TestCase):
         call_command("seed_roles", stdout=StringIO())
         self.client.force_login(User.objects.get(username="manager1"))
         self.assertNotEqual(self.client.get("/admin/auth/user/").status_code, 200)
+
+
+def make_department(name, *codenames):
+    from django.contrib.auth.models import Permission
+    group = Group.objects.create(name=name)
+    group.permissions.set(Permission.objects.filter(content_type__app_label="reports", codename__in=codenames))
+    return group
+
+
+class DepartmentAccessTests(TestCase):
+    databases = {"default"}
+
+    def test_role_groups_get_page_permissions(self):
+        emp, mgr = make_user("emp", "Employee"), make_user("mgr", "Manager")
+        self.assertTrue(emp.has_perm("reports.view_sales"))
+        self.assertFalse(emp.has_perm("reports.view_cost"))
+        self.assertTrue(mgr.has_perm("reports.view_cost"))
+        self.assertFalse(mgr.has_perm("reports.view_auditlog"))
+
+    @patch("reports.views.queries.sales_report", return_value=[])
+    def test_department_user_opens_only_granted_pages(self, _):
+        user = make_user("store")
+        user.groups.add(make_department("Store staff", "view_dashboard", "view_sales"))
+        self.client.force_login(user)
+        self.assertEqual(self.client.get("/sales/").status_code, 200)
+        self.assertEqual(self.client.get("/customers/").status_code, 403)
+        self.assertEqual(self.client.get("/cost/").status_code, 403)
+
+    def test_department_adds_to_role(self):
+        user = make_user("fin", "Employee")
+        user.groups.add(make_department("Finance", "view_revenue_loss", "view_cost"))
+        self.client.force_login(user)
+        self.assertEqual(self.client.get("/cost/").status_code, 200)
+
+    def test_existing_group_permissions_not_overwritten(self):
+        make_user("emp", "Employee")
+        employee = Group.objects.get(name="Employee")
+        employee.permissions.remove(*employee.permissions.filter(codename="view_sales"))
+        ensure_role_groups()
+        self.assertFalse(employee.permissions.filter(codename="view_sales").exists())
+
+    def test_user_department(self):
+        user = make_user("fin", "Employee")
+        user.groups.add(make_department("Finance", "view_cost"))
+        self.assertEqual(user_role(user), "Employee")
+        self.assertEqual(user_department(user), "Finance")
+
+    @patch("reports.views.queries.sales_report", return_value=[])
+    def test_topbar_shows_department_and_only_granted_links(self, _):
+        user = make_user("store")
+        user.groups.add(make_department("Store staff", "view_dashboard", "view_sales"))
+        self.client.force_login(user)
+        response = self.client.get("/sales/")
+        self.assertContains(response, "Store staff")
+        self.assertNotContains(response, 'href="/customers/"')
+        self.assertNotContains(response, 'href="/cost/"')
+
+    def test_403_names_department(self):
+        user = make_user("store")
+        user.groups.add(make_department("Store staff", "view_dashboard", "view_sales"))
+        self.client.force_login(user)
+        self.assertContains(self.client.get("/cost/"), "Store staff", status_code=403)
+
+    def test_group_admin_lists_only_page_permissions(self):
+        admin = make_user("root", is_superuser=True, is_staff=True)
+        self.client.force_login(admin)
+        response = self.client.get("/admin/auth/group/add/")
+        self.assertContains(response, "Can open Cost")
+        self.assertNotContains(response, "Can delete session")
+
+    @patch.dict(os.environ, {"DEMO_PASSWORD": "demo-pass-123"})
+    def test_seed_creates_departments(self):
+        call_command("seed_roles", stdout=StringIO())
+        store1, finance1 = User.objects.get(username="store1"), User.objects.get(username="finance1")
+        self.assertEqual(user_department(store1), "Store staff")
+        self.assertIsNone(user_role(store1))
+        self.assertTrue(store1.has_perm("reports.view_sales"))
+        self.assertFalse(store1.has_perm("reports.view_customers"))
+        self.assertEqual((user_role(finance1), user_department(finance1)), ("Employee", "Finance"))
+        self.assertTrue(finance1.has_perm("reports.view_cost"))
+        for name in ("marketing1", "production1"):
+            self.assertIsNotNone(user_department(User.objects.get(username=name)))
+
+
+class AuditLogTests(TestCase):
+    databases = {"default"}
+
+    def log(self):
+        from reports.models import AuditLog
+        return AuditLog.objects.order_by("id")
+
+    def test_sign_in_is_logged_with_ip(self):
+        make_user("emp", "Employee")
+        self.client.post("/accounts/login/", {"username": "emp", "password": "pw"}, REMOTE_ADDR="10.0.0.5")
+        entry = self.log().get(action="login")
+        self.assertEqual((entry.username, entry.ip, entry.user.username), ("emp", "10.0.0.5", "emp"))
+
+    def test_failed_sign_in_keeps_typed_username(self):
+        make_user("emp", "Employee")
+        self.client.post("/accounts/login/", {"username": "emp", "password": "wrong"})
+        self.client.post("/accounts/login/", {"username": "ghost", "password": "x"})
+        failed = self.log().filter(action="login_failed")
+        self.assertEqual([e.username for e in failed], ["emp", "ghost"])
+        self.assertTrue(all(e.user is None for e in failed))
+
+    def test_sign_out_is_logged(self):
+        self.client.force_login(make_user("emp", "Employee"))
+        self.client.post("/accounts/logout/")
+        self.assertEqual(self.log().filter(action="logout").get().username, "emp")
+
+    @patch("reports.views.queries.sales_report", return_value=[])
+    def test_page_view_is_logged(self, _):
+        self.client.force_login(make_user("emp", "Employee"))
+        self.client.get("/sales/")
+        entry = self.log().get(action="page_view")
+        self.assertEqual((entry.path, entry.status, entry.username), ("/sales/", 200, "emp"))
+
+    def test_denied_page_is_logged(self):
+        self.client.force_login(make_user("emp", "Employee"))
+        self.client.get("/cost/")
+        entry = self.log().get(action="denied")
+        self.assertEqual((entry.path, entry.status), ("/cost/", 403))
+
+    def test_anonymous_and_static_requests_not_logged(self):
+        self.client.get("/sales/")
+        self.client.force_login(make_user("emp", "Employee"))
+        self.client.get("/static/reports/app.css")
+        # force_login itself is a sign-in, so only page entries must be absent.
+        self.assertFalse(self.log().filter(action__in=["page_view", "denied"]).exists())
+
+    def test_audit_log_page_admin_only(self):
+        self.client.force_login(make_user("mgr", "Manager"))
+        self.assertEqual(self.client.get("/audit-log/").status_code, 403)
+        self.client.force_login(make_user("root", is_superuser=True, is_staff=True))
+        response = self.client.get("/audit-log/")
+        self.assertContains(response, "Audit log")
+        self.assertContains(response, "denied")
+
+    def test_audit_log_filters(self):
+        from reports.models import AuditLog
+        AuditLog.objects.create(username="emp", action="login", path="/accounts/login/")
+        AuditLog.objects.create(username="mgr", action="logout", path="/accounts/logout/")
+        self.client.force_login(make_user("root", is_superuser=True, is_staff=True))
+        response = self.client.get("/audit-log/", {"action": "logout"})
+        self.assertContains(response, "<td>mgr</td>", html=False)
+        self.assertNotContains(response, "<td>emp</td>", html=False)
+        response = self.client.get("/audit-log/", {"user": "em"})
+        self.assertContains(response, "<td>emp</td>", html=False)
+        self.assertNotContains(response, "<td>mgr</td>", html=False)
+
+    def test_audit_log_lists_user_management_changes(self):
+        root = make_user("root", is_superuser=True, is_staff=True)
+        self.client.force_login(root)
+        self.client.post("/admin/auth/group/add/", {"name": "Warehouse"})
+        self.assertContains(self.client.get("/audit-log/"), "Warehouse")
+
+    def test_topbar_link_only_with_permission(self):
+        self.client.force_login(make_user("mgr", "Manager"))
+        self.assertNotContains(self.client.get("/cost/"), 'href="/audit-log/"')
+        self.client.force_login(make_user("root", is_superuser=True, is_staff=True))
+        self.assertContains(self.client.get("/cost/"), 'href="/audit-log/"')
+
+
+class ReviewFixTests(TestCase):
+    databases = {"default"}
+
+    def test_department_without_dashboard_goes_to_first_allowed_page(self):
+        user = make_user("clerk")
+        user.groups.add(make_department("Finance clerks", "view_revenue_loss", "view_cost"))
+        self.client.force_login(user)
+        self.assertRedirects(self.client.get("/"), "/revenue-loss/", fetch_redirect_response=False)
+
+    def test_user_with_no_pages_still_gets_403_on_home(self):
+        self.client.force_login(make_user("nobody"))
+        self.assertEqual(self.client.get("/").status_code, 403)
+
+    def test_empty_role_group_is_refilled(self):
+        employee = Group.objects.get_or_create(name="Employee")[0]
+        employee.permissions.clear()
+        ensure_role_groups()
+        self.assertEqual(set(employee.permissions.values_list("codename", flat=True)),
+                         {"view_dashboard", "view_sales", "view_customers"})
+
+    def test_anonymous_403_is_logged(self):
+        from django.test import Client
+        from reports.models import AuditLog
+        Client(enforce_csrf_checks=True).post("/accounts/login/", {"username": "x", "password": "y"})
+        entry = AuditLog.objects.get(action="denied")
+        self.assertEqual((entry.status, entry.user, entry.path), (403, None, "/accounts/login/"))
+
+    @patch.dict(os.environ, {"DEMO_PASSWORD": "demo-pass-123"})
+    def test_seed_fills_an_existing_empty_department(self):
+        Group.objects.create(name="Finance")
+        call_command("seed_roles", stdout=StringIO())
+        self.assertTrue(User.objects.get(username="finance1").has_perm("reports.view_cost"))
