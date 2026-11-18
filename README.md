@@ -34,6 +34,10 @@ department user: `marketing1`, `finance1`, `production1` or `store1`.
 After pulling new code, run `python manage.py migrate` before `runserver`: it adds the audit log table
 and gives the 4 roles their page permissions.
 
+Before a demo, run `python manage.py warmup`. After SQL Server has been idle, the first visit to Sales
+can take over a minute while SQL Server reloads the data; warmup runs every page's queries once and
+prints how long each took, so no page is slow in front of the reviewer.
+
 ## Roles
 
 | Page | Administrator | Manager | Supervisor | Employee |
