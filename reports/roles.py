@@ -1,11 +1,33 @@
 from functools import wraps
 
 from django.contrib.auth.decorators import login_required
+from django.contrib.auth.models import Group, Permission
 from django.core.exceptions import PermissionDenied
 
 ROLES = ("Administrator", "Manager", "Supervisor", "Employee")
+
+_EVERYONE = ("view_dashboard", "view_sales", "view_customers")
 # Revenue and Loss and Cost show cost and loss figures, so Employee is left out.
-FINANCE_ROLES = ("Administrator", "Manager", "Supervisor")
+_FINANCE = _EVERYONE + ("view_revenue_loss", "view_cost")
+ROLE_PERMS = {
+    "Administrator": _FINANCE + ("view_auditlog",),
+    "Manager": _FINANCE,
+    "Supervisor": _FINANCE,
+    "Employee": _EVERYONE,
+}
+
+
+def page_permissions(codenames):
+    return Permission.objects.filter(content_type__app_label="reports", codename__in=codenames)
+
+
+def ensure_role_groups():
+    """Give each role its pages when the group is first made. An existing group is left alone,
+    so permission changes made in User Management survive the next migrate."""
+    for name, codenames in ROLE_PERMS.items():
+        group = Group.objects.filter(name=name).first() or Group.objects.create(name=name)
+        if not group.permissions.exists():
+            group.permissions.set(page_permissions(codenames))
 
 
 def user_role(user):
@@ -15,13 +37,19 @@ def user_role(user):
     return group.name if group else None
 
 
-def role_required(*roles):
+def user_department(user):
+    """Any group that isn't one of the 4 roles is a department made in User Management."""
+    group = user.groups.exclude(name__in=ROLES).order_by("name").first()
+    return group.name if group else None
+
+
+def access_required(perm):
     """Checked on the server for every request, so typing the URL can't get around a hidden menu link."""
     def decorator(view):
         @login_required
         @wraps(view)
         def wrapper(request, *args, **kwargs):
-            if user_role(request.user) not in roles:
+            if not request.user.has_perm(perm):
                 raise PermissionDenied
             return view(request, *args, **kwargs)
         return wrapper

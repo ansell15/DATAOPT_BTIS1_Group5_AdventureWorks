@@ -7,7 +7,7 @@ from django.db import Error, connections
 from django.shortcuts import render
 
 from reports import queries
-from reports.roles import FINANCE_ROLES, ROLES, role_required
+from reports.roles import access_required
 
 logger = logging.getLogger(__name__)
 
@@ -68,7 +68,7 @@ def table(columns, rows):
             "rows": [[(cell(v, i), numeric[i]) for i, v in enumerate(row)] for row in rows]}
 
 
-@role_required(*ROLES)
+@access_required("reports.view_dashboard")
 def connection_check(request):
     """Proof for PR1/PR2: Django reads real AdventureWorks rows through the read only aw_app login."""
     try:
@@ -85,7 +85,7 @@ def connection_check(request):
     return render(request, "reports/connection_check.html", {"total_orders": total_orders, "rows": rows})
 
 
-@role_required(*ROLES)
+@access_required("reports.view_dashboard")
 def dashboard(request):
     year = queries.parse_year(request.GET.get("year"))
     try:
@@ -119,12 +119,12 @@ def _module(request, heading, report):
     return render(request, "reports/module.html", {"heading": heading, "sections": sections})
 
 
-@role_required(*ROLES)
+@access_required("reports.view_sales")
 def sales(request):
     return _module(request, "Sales", queries.sales_report)
 
 
-@role_required(*ROLES)
+@access_required("reports.view_customers")
 def customers(request):
     return _module(request, "Customer Profile", queries.customer_report)
 
@@ -144,11 +144,11 @@ def _prepared(request, heading, filename):
         "heading": heading, "limitations": FINANCE_LIMITS, "prepared": queries.prepared_queries(filename)})
 
 
-@role_required(*FINANCE_ROLES)
+@access_required("reports.view_revenue_loss")
 def revenue_loss(request):
     return _prepared(request, "Revenue and Loss", "04_revenue_and_loss_samples.sql")
 
 
-@role_required(*FINANCE_ROLES)
+@access_required("reports.view_cost")
 def cost(request):
     return _prepared(request, "Cost", "05_cost_samples.sql")

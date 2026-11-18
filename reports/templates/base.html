@@ -17,18 +17,16 @@
     <div class="bar">
       <a class="brand" href="{% url 'dashboard' %}"><span class="brand-mark" aria-hidden="true">AW</span>AdventureWorks</a>
       <nav class="mainnav" aria-label="Main">
-        <a href="{% url 'dashboard' %}"{% if page == "dashboard" %} aria-current="page"{% endif %}>Dashboard</a>
-        <a href="{% url 'sales' %}"{% if page == "sales" %} aria-current="page"{% endif %}>Sales</a>
-        <a href="{% url 'customers' %}"{% if page == "customers" %} aria-current="page"{% endif %}>Customer Profile</a>
-        {% if can_view_finance %}
-        <a href="{% url 'revenue_loss' %}"{% if page == "revenue_loss" %} aria-current="page"{% endif %}>Revenue and Loss</a>
-        <a href="{% url 'cost' %}"{% if page == "cost" %} aria-current="page"{% endif %}>Cost</a>
-        {% endif %}
-        {% if role == "Administrator" %}<a href="{% url 'admin:index' %}">User Management</a>{% endif %}
+        {% if perms.reports.view_dashboard %}<a href="{% url 'dashboard' %}"{% if page == "dashboard" %} aria-current="page"{% endif %}>Dashboard</a>{% endif %}
+        {% if perms.reports.view_sales %}<a href="{% url 'sales' %}"{% if page == "sales" %} aria-current="page"{% endif %}>Sales</a>{% endif %}
+        {% if perms.reports.view_customers %}<a href="{% url 'customers' %}"{% if page == "customers" %} aria-current="page"{% endif %}>Customer Profile</a>{% endif %}
+        {% if perms.reports.view_revenue_loss %}<a href="{% url 'revenue_loss' %}"{% if page == "revenue_loss" %} aria-current="page"{% endif %}>Revenue and Loss</a>{% endif %}
+        {% if perms.reports.view_cost %}<a href="{% url 'cost' %}"{% if page == "cost" %} aria-current="page"{% endif %}>Cost</a>{% endif %}
+        {% if user.is_staff %}<a href="{% url 'admin:index' %}">User Management</a>{% endif %}
       </nav>
       <div class="account">
         <span class="avatar" aria-hidden="true">{{ user.username|slice:":2"|upper }}</span>
-        <span class="who"><b>{{ user.username }}</b><small>{{ role|default:"No role" }}</small></span>
+        <span class="who"><b>{{ user.username }}</b><small>{% if role and department %}{{ role }} · {{ department }}{% else %}{{ role|default:department|default:"No role" }}{% endif %}</small></span>
         <form method="post" action="{% url 'logout' %}">{% csrf_token %}<button class="icon-btn" type="submit" aria-label="Log out" title="Log out">{% include "reports/icon.html" with name="logout" %}</button></form>
       </div>
     </div>
