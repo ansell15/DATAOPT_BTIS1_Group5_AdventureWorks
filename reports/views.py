@@ -21,9 +21,10 @@ def _db_unavailable(request):
 def usd_compact(value):
     """$109.85M style, for the KPI cards and chart legends."""
     value = float(value)
-    for size, suffix, digits in ((1e9, "B", 2), (1e6, "M", 2), (1e3, "K", 1)):
-        # Compare after rounding, so 999,950 reads $1.00M rather than $1,000.0K.
-        if round(value / size, digits) >= 1:
+    # Move up a unit only when the smaller unit would print 1,000: 999,950 reads $1.00M, 996,000 stays $996.0K.
+    # The last number is the smaller unit's precision as round() digits (M shows 0.01M = 10^4, K shows 0.1K = 10^2).
+    for size, suffix, digits, smaller in ((1e9, "B", 2, -4), (1e6, "M", 2, -2), (1e3, "K", 1, 0)):
+        if round(value, smaller) >= size:
             return f"${value / size:,.{digits}f}{suffix}"
     return f"${value:,.0f}"
 
@@ -97,7 +98,7 @@ def dashboard(request):
     terr = data["territories"]
     return render(request, "reports/dashboard.html", {
         "data": data, "year": year, "years": queries.YEARS,
-        "period": (f"{year}, partial" if year in (2011, 2014) else str(year)) if year else "All years",
+        "period": str(year) if year else "All years",
         "total_short": usd_compact(total),
         "avg_order": f"${total / orders:,.2f}" if orders else "—",
         "categories": categories,

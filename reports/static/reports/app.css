@@ -48,7 +48,9 @@ body { margin: 0; font: 14px/1.55 var(--font); color: var(--text); background: v
 h1, h2, h3 { margin: 0; line-height: 1.25; letter-spacing: -.01em; }
 a { color: var(--green-ink); }
 a, button { cursor: pointer; }
-:focus-visible { outline: 2px solid var(--green); outline-offset: 2px; border-radius: 6px; }
+/* Dark green ring on light surfaces (5.3:1), bright green on navy (5.7:1). */
+:focus-visible { outline: 2px solid var(--green-ink); outline-offset: 2px; border-radius: 6px; }
+.topbar :focus-visible { outline-color: var(--green); }
 .sr-only { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
 .wrap { max-width: 1240px; margin: 0 auto; padding: 0 32px; }
 .icon { width: 18px; height: 18px; flex-shrink: 0; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
@@ -149,12 +151,13 @@ table.data .strong { color: var(--text); font-weight: 600; }
 table.data .soft { color: var(--text-2); }
 .share-cell { width: 32%; }
 .share { display: flex; align-items: center; gap: 12px; }
-.share-bar { flex: 1; height: 8px; overflow: hidden; border-radius: 999px; background: var(--grid); }
+/* No grey track: the bars rank territories against the largest one; the % beside each is its share of all sales. */
+.share-bar { flex: 1; height: 8px; overflow: hidden; border-radius: 999px; }
 .share-bar span { display: block; height: 100%; min-width: 3px; border-radius: 999px; background: var(--green); }
 .share .pct { width: 48px; text-align: right; color: var(--text-2); }
 .search { display: flex; align-items: center; gap: 8px; width: 300px; max-width: 100%; height: 42px; padding: 0 14px;
   border: 1px solid var(--border-input); border-radius: 12px; background: var(--surface); color: var(--muted); transition: border-color .15s, box-shadow .15s; }
-.search:focus-within { border-color: var(--green); box-shadow: 0 0 0 3px rgba(27, 175, 122, .16); }
+.search:focus-within { outline: 2px solid var(--green-ink); outline-offset: 2px; }
 .search input { flex: 1; min-width: 0; border: 0; outline: 0; background: transparent; font: inherit; color: var(--text); }
 
 /* SQL, banners, empty states */
@@ -187,7 +190,7 @@ pre.code { margin: 0; padding: 18px 20px; overflow-x: auto; border-radius: 12px;
 .field input { width: 100%; height: 46px; padding: 0 14px; border: 1px solid var(--border-input); border-radius: 12px; background: #fff;
   font: inherit; color: var(--text); transition: border-color .15s, box-shadow .15s; }
 /* A transparent outline still shows in Windows high-contrast mode, where box-shadow is dropped. */
-.field input:focus { outline: 2px solid transparent; border-color: var(--green); box-shadow: 0 0 0 3px rgba(27, 175, 122, .16); }
+.field input:focus { outline: 2px solid var(--green-ink); outline-offset: 1px; border-color: var(--green-ink); }
 .alert { display: flex; align-items: center; gap: 8px; margin-bottom: 18px; padding: 11px 14px; border: 1px solid var(--danger-border);
   border-radius: 12px; background: var(--danger-soft); color: var(--danger); font-size: 13.5px; }
 
@@ -213,9 +216,12 @@ pre.code { margin: 0; padding: 18px 20px; overflow-x: auto; border-radius: 12px;
   .kpi-strip { grid-template-columns: repeat(2, minmax(0, 1fr)); row-gap: 22px; }
   .kpi:nth-child(3) { border-left: 0; }
 }
-@media (max-width: 900px) {
+/* The admin's six links need about 1,140px in one row, so the links get their own row below that. */
+@media (max-width: 1140px) {
   .bar { flex-wrap: wrap; height: auto; padding: 14px 0; row-gap: 10px; }
   .mainnav { order: 3; flex-basis: 100%; overflow-x: auto; }
+}
+@media (max-width: 900px) {
   .who { display: none; }
   .login { grid-template-columns: 1fr; }
   .login-art { display: none; }

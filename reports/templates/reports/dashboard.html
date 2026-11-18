@@ -52,20 +52,22 @@
   <section class="card">
     <div class="card-head"><h2>Monthly sales</h2><span class="chip">{{ period }}</span></div>
     <div class="line-legend"><span><span class="dot online"></span>Online</span><span><span class="dot reseller"></span>Reseller</span></div>
+    {% if data.monthly.labels %}
     <div class="chart-box"><canvas id="monthly-chart" role="img" aria-label="Line chart of monthly sales in USD, online and reseller">Monthly sales by channel. The same figures are in the S1 table on the Sales page.</canvas></div>
+    {% else %}<p class="empty-note">No sales in this period.</p>{% endif %}
   </section>
 </div>
 
 <section class="card">
   <div class="card-head">
     <div><h2>Sales by territory</h2><p>Where the orders came from · {{ period }}</p></div>
-    <label class="search">{% include "reports/icon.html" with name="search" %}<span class="sr-only">Search territory or region</span><input type="search" id="territory-search" placeholder="Search territory or region" autocomplete="off"></label>
+    {% if territories %}<label class="search">{% include "reports/icon.html" with name="search" %}<span class="sr-only">Search territory or region</span><input type="search" id="territory-search" placeholder="Search territory or region" autocomplete="off"></label>{% endif %}
   </div>
   {% if territories %}
   <div class="table-wrap"><table class="data">
     <thead><tr><th>Territory</th><th>Region</th><th class="num">Orders</th><th class="num">Sales</th><th class="share-cell">Share of sales</th></tr></thead>
     <tbody id="territory-rows">{% for t in territories %}
-      <tr><td class="strong">{{ t.label }}</td><td class="soft">{{ t.region }}</td><td class="num">{{ t.orders|floatformat:"0g" }}</td><td class="num" title="{{ t.exact }} USD">{{ t.amount }}</td>
+      <tr data-search="{{ t.label|lower }} {{ t.region|lower }}"><td class="strong">{{ t.label }}</td><td class="soft">{{ t.region }}</td><td class="num">{{ t.orders|floatformat:"0g" }}</td><td class="num" title="{{ t.exact }} USD">{{ t.amount }}</td>
         <td class="share-cell"><div class="share"><span class="share-bar"><span style="width: {{ t.width|stringformat:'.1f' }}%"></span></span> <span class="pct">{{ t.share }}</span></div></td></tr>{% endfor %}
     </tbody>
   </table></div>
@@ -99,7 +101,8 @@
       type: "doughnut",
       data: {labels: pairs.map(p => p[0]), datasets: [{data: pairs.map(p => p[1]), backgroundColor: pairs.map(p => colour(p[0])),
              borderColor: "#fff", borderWidth: 3, borderRadius: 4, hoverOffset: 6}]},
-      options: {cutout: "74%", maintainAspectRatio: false, animation,
+      // The padding leaves room for a hovered slice, which Chart.js would otherwise clip at the canvas edge.
+      options: {cutout: "74%", maintainAspectRatio: false, animation, layout: {padding: 6},
                 plugins: {legend: {display: false}, tooltip: {...tooltip, callbacks: {
                   label: c => `${usd(c.raw)}  ${c.label} (${(c.raw / total * 100).toFixed(1)}%)`}}}},
     });
@@ -124,7 +127,9 @@
     Chart.defaults.color = "#636b7d";
     donut("types-chart", d.customer_types.labels, d.customer_types.sales);
     donut("categories-chart", d.categories.labels, d.categories.sales);
-    new Chart(document.getElementById("monthly-chart"), {
+    const lineCanvas = document.getElementById("monthly-chart");
+    if (!lineCanvas) return;
+    new Chart(lineCanvas, {
       type: "line",
       data: {labels: d.monthly.labels, datasets: [series("Online", d.monthly.online), series("Reseller", d.monthly.reseller)]},
       plugins: [hoverBand],
@@ -150,10 +155,11 @@
 
   const search = document.getElementById("territory-search"), rows = [...document.querySelectorAll("#territory-rows tr")];
   const empty = document.getElementById("territory-empty");
-  search.addEventListener("input", () => {
+  // Match the territory and region only, so typing "m" doesn't match every "$...M" amount.
+  search?.addEventListener("input", () => {
     const q = search.value.trim().toLowerCase();
     let shown = 0;
-    rows.forEach(r => { const hit = r.textContent.toLowerCase().includes(q); r.hidden = !hit; shown += hit; });
+    rows.forEach(r => { const hit = r.dataset.search.includes(q); r.hidden = !hit; shown += hit; });
     if (empty) empty.hidden = shown > 0 || !rows.length;
   });
 })();

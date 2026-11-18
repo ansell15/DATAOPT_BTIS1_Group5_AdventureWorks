@@ -216,6 +216,11 @@ class PresentationHelperTests(SimpleTestCase):
         self.assertEqual(usd_compact(999.5), "$1.0K")
         self.assertEqual(usd_compact(Decimal("1500")), "$1.5K")
 
+    def test_usd_compact_keeps_the_smaller_unit_until_it_would_read_1000(self):
+        self.assertEqual(usd_compact(960), "$960")
+        self.assertEqual(usd_compact(996_000), "$996.0K")
+        self.assertEqual(usd_compact(999_940_000), "$999.94M")
+
     def test_bars_keep_the_exact_amount(self):
         self.assertEqual(bars(["A"], [1234.5])[0]["exact"], "1,234.50")
 
@@ -325,6 +330,13 @@ class DashboardPageTests(TestCase):
         self.assertEqual(response.context["avg_order"], "—")
         self.assertIsNone(response.context["top"])
         self.assertContains(response, '<p class="kpi-value">—</p>', html=True)
+        self.assertContains(response, "No sales in this period.")
+        self.assertNotContains(response, 'id="territory-empty"')
+
+    @patch("reports.views.queries.dashboard_data", return_value=EMPTY_DASHBOARD)
+    def test_partial_year_chip_is_short(self, _):
+        # The band already says "partial year"; a longer chip wrapped in the card header at 1280px.
+        self.assertEqual(self.client.get("/?year=2011").context["period"], "2011")
 
     @patch("reports.views.queries.dashboard_data", return_value=EMPTY_DASHBOARD)
     def test_selected_year_button_is_marked(self, _):
