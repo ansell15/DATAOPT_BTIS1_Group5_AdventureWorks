@@ -1242,3 +1242,21 @@ class ErrorPageTests(TestCase):
         call_command("seed_roles", stdout=StringIO())
         call_command("seed_roles", stdout=StringIO())
         self.assertEqual(KPITarget.objects.count(), 4)
+
+
+class ServerErrorLoggingTests(SimpleTestCase):
+    """The 500 page says the details are in the terminal; with debug off that is only true if they're logged there."""
+
+    def test_crashes_and_app_errors_are_printed_in_the_terminal(self):
+        import logging
+        for name in ("django.request", "reports"):
+            handlers = logging.getLogger(name).handlers
+            self.assertTrue(any(type(h) is logging.StreamHandler for h in handlers), name)
+
+    def test_server_refuses_to_start_without_the_sql_server_driver(self):
+        from reports.apps import sql_server_driver_check
+        self.assertEqual(sql_server_driver_check(None), [])
+        with patch("reports.apps.find_spec", return_value=None):
+            errors = sql_server_driver_check(None)
+        self.assertEqual([e.id for e in errors], ["reports.E001"])
+        self.assertIn(".venv", errors[0].hint)

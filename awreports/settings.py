@@ -86,3 +86,15 @@ DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 LOGIN_URL = "login"
 LOGIN_REDIRECT_URL = "/"
 LOGOUT_REDIRECT_URL = "login"
+
+# With debug off, Django would only email a crash to admins. Print it in the runserver terminal instead, as the
+# 500 page tells the user, along with the app's own errors (such as a failed AdventureWorks query).
+LOGGING = {
+    "version": 1,
+    "disable_existing_loggers": False,
+    "handlers": {"console": {"class": "logging.StreamHandler"}},
+    "loggers": {
+        "django.request": {"handlers": ["console"], "level": "ERROR", "propagate": False},
+        "reports": {"handlers": ["console"], "level": "ERROR", "propagate": False},
+    },
+}
