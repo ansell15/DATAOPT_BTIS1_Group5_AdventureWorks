@@ -1113,7 +1113,7 @@ class UserManagementTests(TestCase):
         self.assertContains(response, "deactivate your own account")
         response = self.client.post(f"/users/{self.admin.pk}/", {"username": "adm", "role": "Employee",
                                                                   "is_active": "on"})
-        self.assertContains(response, "remove your own Administrator role")
+        self.assertContains(response, "remove your own permission to manage users")
         self.client.post(f"/users/{self.admin.pk}/delete/")
         self.assertTrue(User.objects.filter(pk=self.admin.pk).exists())
 
@@ -1145,7 +1145,7 @@ class AccessPageTests(TestCase):
     def matrix_post(self, changes):
         """The current matrix as the form would send it, with changes applied: {(group, codename): bool}."""
         from reports.views import MANAGED
-        data = {}
+        data = {"groups": [str(g.pk) for g in Group.objects.all()]}
         for g in Group.objects.all():
             held = set(g.permissions.values_list("codename", flat=True))
             for code in MANAGED:
@@ -1260,3 +1260,44 @@ class ServerErrorLoggingTests(SimpleTestCase):
             errors = sql_server_driver_check(None)
         self.assertEqual([e.id for e in errors], ["reports.E001"])
         self.assertIn(".venv", errors[0].hint)
+
+
+class ReviewFixesPR3Tests(TestCase):
+    databases = {"default"}
+
+    def test_renaming_a_saved_view_to_a_used_name_is_refused(self):
+        user = make_user("emp", "Employee")
+        SavedFilter.objects.create(user=user, page="sales", name="Q1")
+        q2 = SavedFilter.objects.create(user=user, page="sales", name="Q2")
+        self.client.force_login(user)
+        response = self.client.post("/saved-views/", {"id": q2.pk, "name": "Q1"}, follow=True)
+        self.assertContains(response, "already used on this page")
+        q2.refresh_from_db()
+        self.assertEqual(q2.name, "Q2")
+
+    def test_non_numeric_saved_view_id_is_404(self):
+        self.client.force_login(make_user("emp", "Employee"))
+        self.assertEqual(self.client.post("/saved-views/", {"id": "abc", "delete": "1"}).status_code, 404)
+
+    def test_stale_access_form_leaves_a_new_department_alone(self):
+        self.client.force_login(make_user("adm", "Administrator"))
+        shown = [str(g.pk) for g in Group.objects.all()]
+        new = make_department("Warehouse", "view_dashboard")
+        self.client.post("/access/", {"groups": shown})
+        self.assertTrue(new.permissions.filter(codename="view_dashboard").exists())
+
+    def test_department_user_manager_can_edit_themselves(self):
+        hr = make_department("HR", "manage_users")
+        me = make_user("hr1")
+        me.groups.add(hr)
+        self.client.force_login(me)
+        response = self.client.post(f"/users/{me.pk}/", {"username": "hr1", "last_name": "Cruz",
+                                                          "departments": [hr.pk], "is_active": "on"})
+        self.assertRedirects(response, "/users/")
+        response = self.client.post(f"/users/{me.pk}/", {"username": "hr1", "is_active": "on"})
+        self.assertContains(response, "remove your own permission to manage users")
+
+    def test_superuser_row_has_no_buttons_for_other_managers(self):
+        root = make_user("root", is_superuser=True)
+        self.client.force_login(make_user("adm", "Administrator"))
+        self.assertNotContains(self.client.get("/users/"), f"/users/{root.pk}/delete/")

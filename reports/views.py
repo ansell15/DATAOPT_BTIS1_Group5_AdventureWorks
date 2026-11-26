@@ -328,12 +328,15 @@ def saved_view_add(request, page):
 def saved_views(request):
     """Each user's own saved views; no one else's are listed or can be changed."""
     if request.method == "POST":
-        view = get_object_or_404(SavedFilter, pk=request.POST.get("id"), user=request.user)
+        view_id = request.POST.get("id", "")
+        view = get_object_or_404(SavedFilter, pk=int(view_id) if view_id.isdigit() else 0, user=request.user)
         form = SavedFilterForm(request.POST, instance=view)
         if request.POST.get("delete"):
             view.delete()
             messages.success(request, f"Deleted “{view.name}”.")
-        elif form.is_valid():
+        # The form only has the name, so Django doesn't check the (user, page, name) rule; check it here.
+        elif form.is_valid() and not request.user.saved_filters.filter(
+                page=view.page, name=form.cleaned_data["name"]).exclude(pk=view.pk).exists():
             form.save()
             messages.success(request, "Renamed.")
         else:
@@ -410,6 +413,15 @@ def _check_can_manage(request, person):
         raise PermissionDenied
 
 
+def _keeps_user_management(form):
+    """Whether the role and departments chosen on the form still allow managing users."""
+    groups = Group.objects.filter(pk__in=[g.pk for g in form.cleaned_data["departments"]])
+    if form.cleaned_data["role"]:
+        groups = groups | Group.objects.filter(name=form.cleaned_data["role"])
+    return groups.filter(permissions__content_type__app_label="reports",
+                         permissions__codename="manage_users").exists()
+
+
 @access_required("reports.manage_users")
 def user_edit(request, pk=None):
     person = get_object_or_404(User, pk=pk) if pk else None
@@ -418,9 +430,8 @@ def user_edit(request, pk=None):
     if request.method == "POST" and form.is_valid():
         if person == request.user and not form.cleaned_data["is_active"]:
             form.add_error("is_active", "You can't deactivate your own account.")
-        elif (person == request.user and not request.user.is_superuser
-              and form.cleaned_data["role"] != "Administrator"):
-            form.add_error("role", "You can't remove your own Administrator role.")
+        elif person == request.user and not request.user.is_superuser and not _keeps_user_management(form):
+            form.add_error("role", "You can't remove your own permission to manage users.")
         else:
             saved = form.save()
             groups = [form.cleaned_data["role"] or "no role"] + [g.name for g in form.cleaned_data["departments"]]
@@ -474,7 +485,9 @@ def access(request):
     held = {g.pk: {p.codename for p in g.permissions.all() if p.codename in perms} for g in groups}
     if request.method == "POST":
         changed = []
-        for g in groups:
+        # Only groups that were on the submitted form: one added since the page loaded keeps its permissions.
+        shown = set(request.POST.getlist("groups"))
+        for g in [g for g in groups if str(g.pk) in shown]:
             chosen = {c for c in perms if request.POST.get(f"p-{g.pk}-{c}")}
             if g.name == "Administrator":
                 chosen |= LOCKED

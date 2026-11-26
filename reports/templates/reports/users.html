@@ -26,8 +26,9 @@
         <td><span class="pill {% if p.u.is_active %}pill-ok{% else %}pill-off{% endif %}">{% if p.u.is_active %}Active{% else %}Inactive{% endif %}</span></td>
         <td class="soft">{{ p.u.last_login|date:"M j, Y g:i a"|default:"Never" }}</td>
         <td><div class="row-actions">
+          {% if p.u.is_superuser and not user.is_superuser %}<span class="muted">Superuser</span>{% else %}
           <a class="btn btn-ghost btn-sm" href="{% url 'user_edit' p.u.pk %}">Edit</a>
-          {% if p.u != user %}<form method="post" action="{% url 'user_delete' p.u.pk %}" onsubmit="return confirm('Delete {{ p.u.username|escapejs }}? Their audit log entries are kept.');">{% csrf_token %}<button class="btn btn-danger btn-sm" type="submit">Delete</button></form>{% endif %}
+          {% if p.u != user %}<form method="post" action="{% url 'user_delete' p.u.pk %}" onsubmit="return confirm('Delete {{ p.u.username|escapejs }}? Their audit log entries are kept.');">{% csrf_token %}<button class="btn btn-danger btn-sm" type="submit">Delete</button></form>{% endif %}{% endif %}
         </div></td>
       </tr>{% endfor %}
     </tbody>

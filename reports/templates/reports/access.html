@@ -9,6 +9,7 @@
 <section class="card">
   <div class="card-head"><div><h2>Permission matrix</h2><p>Columns are the 4 roles, then the departments. A person can open a page if their role or any of their departments allows it.</p></div></div>
   <form method="post">{% csrf_token %}
+    {% for g in groups %}<input type="hidden" name="groups" value="{{ g.pk }}">{% endfor %}
     <div class="table-scroll" style="max-height: none"><table class="data matrix">
       <thead><tr><th scope="col">Permission</th>{% for g, count, is_role in columns %}<th scope="col">{{ g.name }}<small>{% if is_role %}Role{% else %}Department{% endif %} · {{ count }} user{{ count|pluralize }}</small></th>{% endfor %}</tr></thead>
       <tbody>
