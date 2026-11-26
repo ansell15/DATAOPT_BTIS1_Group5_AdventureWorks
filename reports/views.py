@@ -396,9 +396,16 @@ def users(request):
                                                   "departments": Group.objects.exclude(name__in=ROLES)})
 
 
+def _check_can_manage(request, person):
+    """Only a superuser may change a superuser, so managing users can't be used to take over the top account."""
+    if person is not None and person.is_superuser and not request.user.is_superuser:
+        raise PermissionDenied
+
+
 @access_required("reports.manage_users")
 def user_edit(request, pk=None):
     person = get_object_or_404(User, pk=pk) if pk else None
+    _check_can_manage(request, person)
     form = UserForm(request.POST or None, instance=person)
     if request.method == "POST" and form.is_valid():
         if person == request.user and not form.cleaned_data["is_active"]:
@@ -420,6 +427,7 @@ def user_edit(request, pk=None):
 @require_POST
 def user_delete(request, pk):
     person = get_object_or_404(User, pk=pk)
+    _check_can_manage(request, person)
     if person == request.user:
         messages.error(request, "You can't delete your own account.")
     else:

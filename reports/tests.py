@@ -947,8 +947,11 @@ class KPITargetPageTests(TestCase):
         self.client.force_login(make_user("mgr", "Manager"))
         KPITarget.objects.create(metric="orders", year=2013, target=1)
         response = self.client.post("/kpi-targets/", {"metric": "orders", "year": "2013", "target": "5"})
-        self.assertEqual(response.status_code, 200)
-        self.assertEqual(KPITarget.objects.count(), 1)
+        self.assertContains(response, "already a target for this figure and year")
+        KPITarget.objects.create(metric="orders", year=None, target=1)
+        response = self.client.post("/kpi-targets/", {"metric": "orders", "year": "", "target": "5"})
+        self.assertContains(response, "already a target for this figure and year")
+        self.assertEqual(KPITarget.objects.count(), 2)
 
     def test_target_must_be_positive(self):
         self.client.force_login(make_user("mgr", "Manager"))
@@ -1088,6 +1091,16 @@ class UserManagementTests(TestCase):
         self.assertContains(response, "remove your own Administrator role")
         self.client.post(f"/users/{self.admin.pk}/delete/")
         self.assertTrue(User.objects.filter(pk=self.admin.pk).exists())
+
+    def test_only_a_superuser_changes_a_superuser(self):
+        root = make_user("root", is_superuser=True)
+        self.assertEqual(self.client.get(f"/users/{root.pk}/").status_code, 403)
+        self.assertEqual(self.client.post(f"/users/{root.pk}/", {"username": "root", "password": "taken-over-1"}).status_code, 403)
+        self.assertEqual(self.client.post(f"/users/{root.pk}/delete/").status_code, 403)
+        root.refresh_from_db()
+        self.assertTrue(root.check_password("pw"))
+        self.client.force_login(make_user("root2", is_superuser=True))
+        self.assertEqual(self.client.get(f"/users/{root.pk}/").status_code, 200)
 
     def test_delete_another_user(self):
         person = make_user("emp", "Employee")

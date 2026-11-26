@@ -60,8 +60,9 @@ class KPITarget(models.Model):
 
     class Meta:
         ordering = ["metric", "year"]
-        constraints = [models.UniqueConstraint(fields=["metric", "year"], name="one_target_per_metric_and_year",
-                                               nulls_distinct=False)]
+        constraints = [models.UniqueConstraint(
+            fields=["metric", "year"], name="one_target_per_metric_and_year", nulls_distinct=False,
+            violation_error_message="There is already a target for this figure and year. Edit that one instead.")]
 
     def __str__(self):
         return f"{self.get_metric_display()} · {self.year or 'All years'}"
