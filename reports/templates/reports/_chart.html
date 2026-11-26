@@ -1,0 +1,10 @@
+{# One query's chart, with a PNG download. The figures come from the same rows as the table below it. #}
+<section class="card chart-card">
+  <div class="card-head">
+    <div><h2 class="card-title"><span class="badge">{{ s.code }}</span> {{ s.chart.title }}</h2>
+      <p>{{ period }}{% if year and not s.by_year %} · not filtered by year{% endif %} · <a href="#{{ s.code }}">see the table</a></p></div>
+    <button type="button" class="btn btn-ghost btn-sm" data-png="chart-{{ s.code }}" data-name="{{ s.code }}_{{ period|slugify }}">{% include "reports/icon.html" with name="image" %} PNG</button>
+  </div>
+  <div class="chart-box" style="min-height: {{ s.chart.height }}px"><canvas id="chart-{{ s.code }}" data-chart="chart-data-{{ s.code }}" role="img" aria-label="{{ s.chart.title }}, {{ period }}. The same figures are in the {{ s.code }} table.">{{ s.chart.title }}. The same figures are in the {{ s.code }} table.</canvas></div>
+  {% with "chart-data-"|add:s.code as source %}{{ s.chart|json_script:source }}{% endwith %}
+</section>

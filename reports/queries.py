@@ -10,6 +10,9 @@ from django.db import connections
 
 def run(sql, params=()):
     """Run one SELECT on AdventureWorks. Returns (column names, rows)."""
+    # With parameters the driver sends a statement before ours, and a CTE must then start with ";WITH".
+    if params and sql.lstrip().upper().startswith("WITH"):
+        sql = ";" + sql.lstrip()
     with connections["adventureworks"].cursor() as cursor:
         cursor.execute(sql, params)
         return [col[0] for col in cursor.description], cursor.fetchall()
@@ -154,24 +157,147 @@ ORDER BY Country, Territory, CustomerType"""),
 ]
 
 
+SALES.append(
+    ("S4", "Seasonality: which months sell the most in a full year?",
+     "Full years only (2012 and 2013), so the part-years 2011 and 2014 don't pull any month down. "
+     "AvgSalesPerYear = the month's sales ÷ the number of full years it appears in (USD). "
+     "Pick 2011 or 2014 and this table is empty, because neither is a full year.",
+     """SELECT MONTH(h.OrderDate) AS OrderMonth,
+       DATENAME(MONTH, DATEFROMPARTS(2000, MONTH(h.OrderDate), 1)) AS MonthName,
+       COUNT(*) AS Orders,
+       CAST(SUM(h.SubTotal) AS DECIMAL(18,2)) AS SalesAmount,
+       CAST(SUM(h.SubTotal) / COUNT(DISTINCT YEAR(h.OrderDate)) AS DECIMAL(18,2)) AS AvgSalesPerYear
+FROM Sales.SalesOrderHeader AS h
+WHERE YEAR(h.OrderDate) BETWEEN 2012 AND 2013
+GROUP BY MONTH(h.OrderDate)
+ORDER BY OrderMonth"""))
+
+
 SQL_DIR = Path(__file__).resolve().parent / "sql"
 # Each query in Teves' files starts with "/* CODE · Title\n   Business question: ... */" and ends with GO.
 _PREPARED = re.compile(r"/\* (\w+) · (.+?)\n\s*Business question: (.+?)\s*\*/\s*(.+?)\s*\nGO", re.S)
 
 
 def prepared_queries(filename):
-    """Queries ready for Revenue and Loss and Cost, read from the SQL files (shown, not run, in PR2)."""
+    """The Revenue and Loss and Cost queries, read from Teves' SQL files."""
     text = (SQL_DIR / filename).read_text(encoding="utf-8")
     return [{"code": c, "title": t.strip(), "question": q, "sql": s.rstrip(";")}
             for c, t, q, s in _PREPARED.findall(text)]
+
+
+# What each Revenue and Loss and Cost column means, shown under the question like S1 to C4.
+NOTES = {
+    "RL1": "One row per month and channel. GrossSales = UnitPrice × OrderQty; Discounts = UnitPrice × "
+           "UnitPriceDiscount × OrderQty; NetSales = LineTotal, which is gross sales minus discounts. All in USD.",
+    "RL2": "Order lines whose discounted unit price was below the product's standard cost on the order date "
+           "(Production.ProductCostHistory). Shortfall = (cost − discounted price) × OrderQty, in USD.",
+    "RL3": "HeaderSubtotal = SUM(SubTotal) of the orders; DetailLineTotal = SUM(LineTotal) of their lines; a "
+           "difference of 0.00 means they reconcile. MissingHistoricalCostLines = lines with no cost on record "
+           "for their order date.",
+    "RL4": "The below-cost lines from RL2, added up by product. Shortfall in USD.",
+    "RL5": "Order lines by the special offer applied (No Discount = none). Gross, discount and net sales in USD.",
+    "Co1": "Work orders by the year production started. Planned and actual cost come from "
+           "Production.WorkOrderRouting; variance = actual − planned, in USD.",
+    "Co2": "Work orders that scrapped units, by reason and start year. Scrap is recorded in units only.",
+    "Co3": "Purchase order lines by vendor. RejectionRate = 100 × rejected ÷ received.",
+    "Co4": "Each product's standard cost and the dates it applied (blank EndDate = still current). These are "
+           "cost records, not orders, so the Year filter does not apply.",
+    "Co5": "Purchase orders by order year and shipping method. Freight in USD.",
+    "Co6": "Routing operations by production location, for work orders started in the chosen year. "
+           "Planned and actual cost in USD.",
+    "Co7": "Ordered, received, rejected and still-to-receive quantities by vendor, in units.",
+}
+
+
+def _from_file(filename):
+    return [(q["code"], q["question"], NOTES.get(q["code"], ""), q["sql"]) for q in prepared_queries(filename)]
+
+
+# The Year filter swaps each dated table for the same table limited to one year. The query text stays as written
+# in the reports; only the rows it reads change. Line tables follow their order's date.
+_ORDERS = {
+    "Sales.SalesOrderHeader": "SELECT * FROM Sales.SalesOrderHeader WHERE YEAR(OrderDate) = %s",
+    "Sales.SalesOrderDetail": "SELECT * FROM Sales.SalesOrderDetail WHERE SalesOrderID IN "
+                              "(SELECT SalesOrderID FROM Sales.SalesOrderHeader WHERE YEAR(OrderDate) = %s)",
+}
+_PRODUCTION = {
+    "Production.WorkOrder": "SELECT * FROM Production.WorkOrder WHERE YEAR(StartDate) = %s",
+    "Production.WorkOrderRouting": "SELECT * FROM Production.WorkOrderRouting WHERE WorkOrderID IN "
+                                   "(SELECT WorkOrderID FROM Production.WorkOrder WHERE YEAR(StartDate) = %s)",
+    "Purchasing.PurchaseOrderHeader": "SELECT * FROM Purchasing.PurchaseOrderHeader WHERE YEAR(OrderDate) = %s",
+    "Purchasing.PurchaseOrderDetail": "SELECT * FROM Purchasing.PurchaseOrderDetail WHERE PurchaseOrderID IN "
+                                      "(SELECT PurchaseOrderID FROM Purchasing.PurchaseOrderHeader "
+                                      "WHERE YEAR(OrderDate) = %s)",
+}
+# Words that can follow a table name but are not its alias.
+_NOT_ALIAS = {"GROUP", "WHERE", "ORDER", "INNER", "LEFT", "RIGHT", "FULL", "JOIN", "ON", "CROSS", "OUTER",
+              "UNION", "HAVING"}
+
+
+def _table_pattern(rules):
+    names = "|".join(re.escape(t) for t in sorted(rules, key=len, reverse=True))
+    return re.compile(rf"\b({names})\b(?:\s+AS\s+(\w+)|(\s+)(\w+))?")
+
+
+def year_filtered(sql, year, rules):
+    """(sql, params): the query limited to one year, or unchanged for all years (year None)."""
+    if not year:
+        return sql, []
+    params = []
+
+    def swap(match):
+        table, as_alias, space, word = match.groups()
+        params.append(year)
+        if as_alias:
+            return f"({rules[table]}) AS {as_alias}"
+        if word and word.upper() not in _NOT_ALIAS:
+            return f"({rules[table]}) AS {word}"
+        # No alias: SQL Server needs one for a derived table; put back the keyword that followed.
+        return f"({rules[table]}) AS {table.split('.')[1]}{space or ''}{word or ''}"
+
+    return _table_pattern(rules).sub(swap, sql), params
+
+
+MODULES = {
+    "sales": {"queries": SALES, "rules": _ORDERS},
+    "customers": {"queries": CUSTOMERS, "rules": _ORDERS},
+    "revenue_loss": {"queries": _from_file("04_revenue_and_loss_samples.sql"), "rules": _ORDERS},
+    "cost": {"queries": _from_file("05_cost_samples.sql"), "rules": _PRODUCTION},
+}
+
+
+def module_report(name, year=None, only=None):
+    """Run a module's queries (or just the one coded `only`) for one year or all years (None)."""
+    module = MODULES[name]
+    pattern = _table_pattern(module["rules"])
+    sections = []
+    for code, title, note, sql in module["queries"]:
+        if only and code != only:
+            continue
+        columns, rows = run(*year_filtered(sql, year, module["rules"]))
+        sections.append({"code": code, "title": title, "note": note, "sql": sql, "columns": columns,
+                         "rows": rows, "by_year": bool(pattern.search(sql))})
+    return sections
 
 
 YEARS = (2011, 2012, 2013, 2014)
 
 
 def parse_year(value):
-    """The dashboard filter. Anything that isn't one of the order years means all years."""
+    """The Year filter. Anything that isn't one of the order years means all years."""
     return int(value) if value in {str(y) for y in YEARS} else None
+
+
+def yearly_totals():
+    """Orders and sales per order year, plus all years under None: the actuals KPI targets are measured against."""
+    _, rows = run("SELECT YEAR(OrderDate), COUNT(*), SUM(SubTotal) FROM Sales.SalesOrderHeader "
+                  "GROUP BY YEAR(OrderDate) ORDER BY 1")
+    totals = {year: {"orders": orders, "total_sales": float(sales)} for year, orders, sales in rows}
+    totals[None] = {"orders": sum(t["orders"] for t in totals.values()),
+                    "total_sales": sum(t["total_sales"] for t in totals.values())}
+    for t in totals.values():
+        t["avg_order_value"] = t["total_sales"] / t["orders"] if t["orders"] else 0.0
+    return totals
 
 
 def dashboard_data(year):
@@ -220,11 +346,3 @@ ORDER BY 4 DESC""", params)
         "territories": {"labels": [t[0] for t in territories], "regions": [t[1] for t in territories],
                         "orders": [t[2] for t in territories], "sales": [float(t[3]) for t in territories]},
     }
-
-
-def sales_report():
-    return _sections(SALES)
-
-
-def customer_report():
-    return _sections(CUSTOMERS)

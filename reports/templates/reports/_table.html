@@ -1,0 +1,17 @@
+{# A query result: search box, drop-down filters, row count and CSV download above a scrolling table. #}
+<div class="table-tools">
+  <label class="search">{% include "reports/icon.html" with name="search" %}<span class="sr-only">Search the {{ code }} table</span><input type="search" data-search placeholder="Search this table" autocomplete="off"></label>
+  {% for f in t.filters %}
+  <label><span class="sr-only">Filter by {{ f.label|lower }}</span><select class="select" data-col="{{ f.col }}">
+    <option value="">{{ f.label }}: all</option>
+    {% for v in f.values %}<option>{{ v }}</option>{% endfor %}
+  </select></label>
+  {% endfor %}
+  <span class="count" data-count>{{ t.rows|length }} rows</span>
+  <a class="btn btn-ghost btn-sm" href="?{% if year %}year={{ year }}&amp;{% endif %}export={{ code }}" download>{% include "reports/icon.html" with name="download" %} CSV</a>
+</div>
+<div class="table-scroll"><table class="data">
+  <thead><tr>{% for name, is_num in t.head %}<th scope="col"{% if is_num %} class="num"{% endif %}>{{ name }}</th>{% endfor %}</tr></thead>
+  <tbody>{% for row in t.rows %}<tr>{% for text, is_num in row %}<td{% if is_num %} class="num"{% endif %}>{{ text }}</td>{% endfor %}</tr>{% endfor %}</tbody>
+</table></div>
+<p class="empty-note" data-empty hidden>No rows match the search or filters.</p>

@@ -1,0 +1,26 @@
+{# The frozen header of a report page: title, the Year filter and the user's saved views. #}
+<div class="band-row">
+  <div>
+    <h1>{{ heading }}</h1>
+    <p class="band-sub">{{ sub }} · {% if page_key == "cost" %}{% if year %}work orders and purchase orders in {{ year }}{% else %}all work orders and purchase orders{% endif %}{% elif year %}orders placed in {{ year }}{% if year == 2011 or year == 2014 %} (partial year){% endif %}{% else %}all orders, May 31, 2011 to June 30, 2014{% endif %}</p>
+  </div>
+  <div class="band-tools">
+    <nav class="subnav" aria-label="Year filter">
+      <a href="?"{% if not year %} aria-current="page"{% endif %}>All years</a>
+      {% for y in years %}<a href="?year={{ y }}"{% if y == year %} aria-current="page"{% endif %}>{{ y }}{% if y == 2011 or y == 2014 %} <small>partial</small>{% endif %}</a>{% endfor %}
+    </nav>
+    <details class="menu">
+      <summary class="btn btn-band">{% include "reports/icon.html" with name="bookmark" %} Saved views</summary>
+      <div class="menu-panel">
+        {% if saved_views %}<ul>{% for v in saved_views %}<li><a href="{{ v.query }}">{{ v.name }} <span>{{ v.year|default:"All years" }}</span></a></li>{% endfor %}</ul>
+        {% else %}<p class="muted">No saved views for this page yet.</p>{% endif %}
+        <form method="post" action="{% url 'saved_view_add' page_key %}">{% csrf_token %}
+          <input type="hidden" name="year" value="{{ year|default:'' }}">
+          <label>Save this view ({{ period }})<input name="name" maxlength="60" required placeholder="e.g. 2013 review"></label>
+          <button class="btn btn-primary btn-sm" type="submit">Save view</button>
+        </form>
+        <a class="foot" href="{% url 'saved_views' %}">Manage my saved views</a>
+      </div>
+    </details>
+  </div>
+</div>

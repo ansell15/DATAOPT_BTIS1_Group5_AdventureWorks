@@ -1,0 +1,33 @@
+{% extends "base.html" %}
+{% block title %}{% if person %}Edit {{ person.username }}{% else %}Add user{% endif %}{% endblock %}
+{% block band %}
+<div class="band-row">
+  <div><h1>{% if person %}Edit {{ person.username }}{% else %}Add a user{% endif %}</h1><p class="band-sub">User management · one role, plus any departments</p></div>
+</div>
+{% endblock %}
+{% block content %}
+<section class="card form-card">
+  <form method="post" novalidate>{% csrf_token %}
+    {{ form.non_field_errors }}
+    <div class="form-grid">
+      <div class="field full"><label for="{{ form.username.id_for_label }}">Username</label>{{ form.username }}{{ form.username.errors }}</div>
+      <div class="field"><label for="{{ form.first_name.id_for_label }}">First name</label>{{ form.first_name }}{{ form.first_name.errors }}</div>
+      <div class="field"><label for="{{ form.last_name.id_for_label }}">Last name</label>{{ form.last_name }}{{ form.last_name.errors }}</div>
+      <div class="field full"><label for="{{ form.email.id_for_label }}">Email (optional)</label>{{ form.email }}{{ form.email.errors }}</div>
+      <div class="field"><label for="{{ form.role.id_for_label }}">Role</label>{{ form.role }}{{ form.role.errors }}
+        <p class="help">Administrator, Manager, Supervisor or Employee.</p></div>
+      <div class="field"><label for="{{ form.password.id_for_label }}">{% if person %}New password{% else %}Password{% endif %}</label>{{ form.password }}{{ form.password.errors }}
+        <p class="help">{{ form.password.help_text }}</p></div>
+      <div class="field full"><span class="label-text"><b>Departments</b></span>
+        {% if form.departments.field.queryset %}<ul class="checks">{% for box in form.departments %}<li>{{ box }}</li>{% endfor %}</ul>
+        {% else %}<p class="help">No departments yet. Add them on <a href="{% url 'access' %}">Roles and access</a>.</p>{% endif %}
+        <p class="help">A department adds the pages it is given to the person's role.</p>{{ form.departments.errors }}</div>
+      <div class="field full"><label class="inline-check">{{ form.is_active }} {{ form.is_active.label }}</label>{{ form.is_active.errors }}</div>
+    </div>
+    <div class="form-actions">
+      <button class="btn btn-primary" type="submit">{% if person %}Save changes{% else %}Add user{% endif %}</button>
+      <a class="btn btn-ghost" href="{% url 'users' %}">Cancel</a>
+    </div>
+  </form>
+</section>
+{% endblock %}

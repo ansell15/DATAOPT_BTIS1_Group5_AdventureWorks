@@ -1,0 +1,52 @@
+{% extends "base.html" %}
+{% block title %}KPI targets{% endblock %}
+{% block band %}
+<div class="band-row">
+  <div><h1>KPI targets</h1><p class="band-sub">Goals for the dashboard's key figures, measured live against AdventureWorks</p></div>
+</div>
+{% endblock %}
+{% block content %}
+{% if form %}
+<section class="card">
+  <div class="card-head"><div><h2>{% if editing %}Edit the target for {{ editing }}{% else %}Set a target{% endif %}</h2>
+    <p>One target per figure and year. The dashboard shows progress against it for the year you pick there.</p></div></div>
+  <form method="post" class="inline-form" novalidate>{% csrf_token %}
+    {% for field in form %}
+    <div class="field"><label for="{{ field.id_for_label }}">{{ field.label }}</label>{{ field }}{{ field.errors }}</div>
+    {% endfor %}
+    <button class="btn btn-primary" type="submit">{% if editing %}Save target{% else %}{% include "reports/icon.html" with name="plus" %} Add target{% endif %}</button>
+    {% if editing %}<a class="btn btn-ghost" href="{% url 'kpi_targets' %}">Cancel</a>{% endif %}
+  </form>
+  {{ form.non_field_errors }}
+</section>
+{% endif %}
+
+<section class="card" data-table>
+  <div class="card-head"><div><h2>Targets</h2><p>{% if live %}Actual figures are read live from Sales.SalesOrderHeader{% else %}AdventureWorks is unavailable, so actual figures can't be shown{% endif %}</p></div></div>
+  {% if rows %}
+  <div class="table-tools">
+    <label class="search">{% include "reports/icon.html" with name="search" %}<span class="sr-only">Search targets</span><input type="search" data-search placeholder="Search targets" autocomplete="off"></label>
+    <span class="count" data-count></span>
+  </div>
+  <div class="table-scroll"><table class="data">
+    <thead><tr><th scope="col">Figure</th><th scope="col">Year</th><th scope="col" class="num">Target</th><th scope="col" class="num">Actual</th><th scope="col">Progress</th><th scope="col">Last set by</th>{% if perms.reports.change_kpitarget or perms.reports.delete_kpitarget %}<th scope="col"><span class="sr-only">Actions</span></th>{% endif %}</tr></thead>
+    <tbody>{% for r in rows %}
+      <tr>
+        <td class="strong">{{ r.t.get_metric_display }}</td><td>{{ r.t.year|default:"All years" }}</td>
+        <td class="num">{{ r.target }}</td><td class="num">{{ r.actual }}</td>
+        <td>{% if r.progress %}<span class="pill {% if r.progress.met %}pill-ok{% else %}pill-warn{% endif %}">{% if r.progress.met %}Target met{% else %}Below target{% endif %}</span> {{ r.progress.pct }}{% else %}—{% endif %}</td>
+        <td class="soft">{{ r.t.updated_by.username|default:"—" }} · {{ r.t.updated_at|date:"M j, Y" }}</td>
+        {% if perms.reports.change_kpitarget or perms.reports.delete_kpitarget %}
+        <td><div class="row-actions">
+          {% if perms.reports.change_kpitarget %}<a class="btn btn-ghost btn-sm" href="{% url 'kpi_target_edit' r.t.pk %}">Edit</a>{% endif %}
+          {% if perms.reports.delete_kpitarget %}<form method="post" action="{% url 'kpi_target_delete' r.t.pk %}" onsubmit="return confirm('Delete this target?');">{% csrf_token %}<button class="btn btn-danger btn-sm" type="submit">Delete</button></form>{% endif %}
+        </div></td>
+        {% endif %}
+      </tr>{% endfor %}
+    </tbody>
+  </table></div>
+  <p class="empty-note" data-empty hidden>No target matches the search.</p>
+  {% else %}<p class="empty-note">No targets set yet.</p>{% endif %}
+</section>
+<p class="footnote">Who can do what: Administrator view, add, edit and delete; Manager view, add and edit; Supervisor view only; Employee no access. Changes are recorded in the audit log.</p>
+{% endblock %}

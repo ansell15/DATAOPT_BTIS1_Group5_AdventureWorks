@@ -1,0 +1,43 @@
+{% extends "base.html" %}
+{% block title %}Roles and access{% endblock %}
+{% block band %}
+<div class="band-row">
+  <div><h1>Roles and access (RBAC)</h1><p class="band-sub">Tick what each role and department may open or change. Every page checks this on the server.</p></div>
+</div>
+{% endblock %}
+{% block content %}
+<section class="card">
+  <div class="card-head"><div><h2>Permission matrix</h2><p>Columns are the 4 roles, then the departments. A person can open a page if their role or any of their departments allows it.</p></div></div>
+  <form method="post">{% csrf_token %}
+    <div class="table-scroll" style="max-height: none"><table class="data matrix">
+      <thead><tr><th scope="col">Permission</th>{% for g, count, is_role in columns %}<th scope="col">{{ g.name }}<small>{% if is_role %}Role{% else %}Department{% endif %} · {{ count }} user{{ count|pluralize }}</small></th>{% endfor %}</tr></thead>
+      <tbody>
+        {% for section, items in matrix %}
+        <tr class="section"><td colspan="{{ groups|length|add:1 }}">{{ section }}</td></tr>
+        {% for code, label, cells in items %}
+        <tr><td class="strong">{{ label }}</td>
+          {% for g, on, locked in cells %}<td><input type="checkbox" name="p-{{ g.pk }}-{{ code }}" aria-label="{{ g.name }}: {{ section }} {{ label }}"{% if on or locked %} checked{% endif %}{% if locked %} disabled title="The Administrator role always keeps this, so no one is locked out"{% endif %}></td>{% endfor %}
+        </tr>
+        {% endfor %}
+        {% endfor %}
+      </tbody>
+    </table></div>
+    <div class="form-actions"><button class="btn btn-primary" type="submit">Save access</button><span class="muted">Changes are recorded in the audit log.</span></div>
+  </form>
+</section>
+
+<section class="card">
+  <div class="card-head"><div><h2>Departments</h2><p>Groups of people beyond the 4 roles, for example store staff or a finance team. Add one, then tick its pages above and add people in <a href="{% url 'users' %}">User management</a>.</p></div></div>
+  <form method="post" action="{% url 'department_add' %}" class="inline-form">{% csrf_token %}
+    <div class="field"><label for="{{ form.name.id_for_label }}">{{ form.name.label }}</label>{{ form.name }}</div>
+    <button class="btn btn-primary" type="submit">{% include "reports/icon.html" with name="plus" %} Add department</button>
+  </form>
+  <div class="table-wrap" style="margin-top: 18px"><table class="data">
+    <thead><tr><th scope="col">Department</th><th scope="col" class="num">Users</th><th scope="col"><span class="sr-only">Actions</span></th></tr></thead>
+    <tbody>{% for g, count, is_role in columns %}{% if not is_role %}
+      <tr><td class="strong">{{ g.name }}</td><td class="num">{{ count }}</td>
+        <td><div class="row-actions"><form method="post" action="{% url 'department_delete' g.pk %}" onsubmit="return confirm('Delete the {{ g.name|escapejs }} department? Its members keep their role.');">{% csrf_token %}<button class="btn btn-danger btn-sm" type="submit">Delete</button></form></div></td></tr>
+    {% endif %}{% endfor %}</tbody>
+  </table></div>
+</section>
+{% endblock %}

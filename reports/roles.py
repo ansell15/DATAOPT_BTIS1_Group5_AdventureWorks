@@ -6,15 +6,26 @@ from django.core.exceptions import PermissionDenied
 
 ROLES = ("Administrator", "Manager", "Supervisor", "Employee")
 
-_EVERYONE = ("view_dashboard", "view_sales", "view_customers")
-# Revenue and Loss and Cost show cost and loss figures, so Employee is left out.
-_FINANCE = _EVERYONE + ("view_revenue_loss", "view_cost")
-ROLE_PERMS = {
-    "Administrator": _FINANCE + ("view_auditlog",),
-    "Manager": _FINANCE,
-    "Supervisor": _FINANCE,
-    "Employee": _EVERYONE,
+# Each feature's permissions, in the order the Roles and access page lists them.
+FEATURES = {
+    "pages": ("view_dashboard", "view_sales", "view_customers", "view_revenue_loss", "view_cost"),
+    "kpi": ("view_kpitarget", "add_kpitarget", "change_kpitarget", "delete_kpitarget"),
+    "notes": ("view_reportnote", "add_reportnote", "change_reportnote", "delete_reportnote"),
+    "audit": ("view_auditlog",),
+    "users": ("manage_users", "manage_access"),
 }
+_EVERYONE = ("view_dashboard", "view_sales", "view_customers")
+_ALL = {name: perms for name, perms in FEATURES.items()}
+# The RBAC matrix from the reports. Revenue and Loss and Cost show cost and loss figures, so Employee is left out.
+ROLE_DEFAULTS = {
+    "Administrator": _ALL,
+    "Manager": {"pages": FEATURES["pages"], "kpi": ("view_kpitarget", "add_kpitarget", "change_kpitarget"),
+                "notes": FEATURES["notes"]},
+    "Supervisor": {"pages": FEATURES["pages"], "kpi": ("view_kpitarget",),
+                   "notes": ("view_reportnote", "add_reportnote", "change_reportnote")},
+    "Employee": {"pages": _EVERYONE, "notes": ("view_reportnote",)},
+}
+ROLE_PERMS = {role: tuple(p for perms in features.values() for p in perms) for role, features in ROLE_DEFAULTS.items()}
 
 
 def page_permissions(codenames):
@@ -22,12 +33,15 @@ def page_permissions(codenames):
 
 
 def ensure_role_groups():
-    """Give a role group its default pages when it has none (new, or made before page permissions
-    existed). A group with any permissions is left alone, so changes made in User Management survive migrate."""
-    for name, codenames in ROLE_PERMS.items():
+    """Give each role its default permissions for any feature it has none of (a new role, or a feature added
+    after the role was made). A feature the role already has some permissions for is left alone, so changes
+    made on the Roles and access page survive migrate."""
+    for name, features in ROLE_DEFAULTS.items():
         group = Group.objects.filter(name=name).first() or Group.objects.create(name=name)
-        if not group.permissions.exists():
-            group.permissions.set(page_permissions(codenames))
+        held = set(group.permissions.filter(content_type__app_label="reports").values_list("codename", flat=True))
+        for feature, codenames in FEATURES.items():
+            if not held & set(codenames) and features.get(feature):
+                group.permissions.add(*page_permissions(features[feature]))
 
 
 def user_role(user):
@@ -38,7 +52,7 @@ def user_role(user):
 
 
 def user_department(user):
-    """Any group that isn't one of the 4 roles is a department made in User Management."""
+    """Any group that isn't one of the 4 roles is a department made on the Roles and access page."""
     group = user.groups.exclude(name__in=ROLES).order_by("name").first()
     return group.name if group else None
 

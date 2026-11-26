@@ -2,14 +2,14 @@
 {% block title %}Audit log{% endblock %}
 {% block band %}
 <div class="band-row">
-  <div><h1>Audit log</h1><p class="band-sub">Who signed in, opened a page or was denied, newest first · times in Manila time</p></div>
+  <div><h1>Audit log</h1><p class="band-sub">Sign-ins, pages opened, denials, downloads and changes, newest first · times in Manila time</p></div>
 </div>
 {% endblock %}
 {% block content %}
-<section class="card">
+<section class="card" data-table>
   <div class="card-head">
-    <div><h2>Activity</h2><p>{{ page.paginator.count }} entr{{ page.paginator.count|pluralize:"y,ies" }}{% if user_q or action %} matching the filter{% endif %}</p></div>
-    <form class="filters" method="get" role="search" aria-label="Filter the audit log">
+    <div><h2>Activity</h2><p>{{ page.paginator.count }} entr{{ page.paginator.count|pluralize:"y,ies" }}{% if user_q or action %} matching the filter{% endif %} · {{ page.object_list|length }} on this page</p></div>
+    <form class="filters" method="get" role="search" aria-label="Filter the whole audit log">
       <label class="search">{% include "reports/icon.html" with name="search" %}<span class="sr-only">Username</span><input type="search" name="user" value="{{ user_q }}" placeholder="Username" autocomplete="off"></label>
       <label><span class="sr-only">Action</span><select name="action" class="select">
         <option value="">All actions</option>
@@ -20,31 +20,25 @@
     </form>
   </div>
   {% if page.object_list %}
-  <div class="table-wrap"><table class="data">
-    <thead><tr><th>Time</th><th>User</th><th>Action</th><th>Page</th><th class="num">Result</th><th>IP address</th></tr></thead>
+  <div class="table-tools">
+    <label class="search">{% include "reports/icon.html" with name="search" %}<span class="sr-only">Search this page</span><input type="search" data-search placeholder="Search this page" autocomplete="off"></label>
+    <span class="count" data-count></span>
+  </div>
+  <div class="table-scroll" style="max-height: 560px"><table class="data">
+    <thead><tr><th scope="col">Time</th><th scope="col">User</th><th scope="col">Action</th><th scope="col">Page</th><th scope="col">Details</th><th scope="col" class="num">Result</th><th scope="col">IP address</th></tr></thead>
     <tbody>{% for e in page.object_list %}
-      <tr><td class="soft">{{ e.time|date:"M j, Y g:i:s a" }}</td><td>{{ e.username|default:"—" }}</td><td><span class="tag tag-{{ e.action }}">{{ e.action }}</span> {{ e.get_action_display }}</td><td><code>{{ e.path }}</code></td><td class="num">{{ e.status|default:"—" }}</td><td class="soft">{{ e.ip|default:"—" }}</td></tr>{% endfor %}
+      <tr><td class="soft">{{ e.time|date:"M j, Y g:i:s a" }}</td><td>{{ e.username|default:"—" }}</td><td><span class="tag tag-{{ e.action }}">{{ e.action }}</span> {{ e.get_action_display }}</td><td><code>{{ e.path }}</code></td><td class="soft">{{ e.detail|default:"—" }}</td><td class="num">{{ e.status|default:"—" }}</td><td class="soft">{{ e.ip|default:"—" }}</td></tr>{% endfor %}
     </tbody>
   </table></div>
+  <p class="empty-note" data-empty hidden>No entry on this page matches the search.</p>
   {% if page.has_other_pages %}
   <nav class="pager" aria-label="Audit log pages">
-    {% if page.has_previous %}<a class="btn btn-ghost" href="?user={{ user_q|urlencode }}&action={{ action|urlencode }}&page={{ page.previous_page_number }}">Newer</a>{% endif %}
+    {% if page.has_previous %}<a class="btn btn-ghost" href="?user={{ user_q|urlencode }}&amp;action={{ action|urlencode }}&amp;page={{ page.previous_page_number }}">Newer</a>{% endif %}
     <span>Page {{ page.number }} of {{ page.paginator.num_pages }}</span>
-    {% if page.has_next %}<a class="btn btn-ghost" href="?user={{ user_q|urlencode }}&action={{ action|urlencode }}&page={{ page.next_page_number }}">Older</a>{% endif %}
+    {% if page.has_next %}<a class="btn btn-ghost" href="?user={{ user_q|urlencode }}&amp;action={{ action|urlencode }}&amp;page={{ page.next_page_number }}">Older</a>{% endif %}
   </nav>
   {% endif %}
   {% else %}<p class="empty-note">No entries{% if user_q or action %} match the filter{% endif %}.</p>{% endif %}
 </section>
-
-<section class="card">
-  <div class="card-head"><div><h2>User Management changes</h2><p>Roles, departments and users added, changed or deleted · newest 50, from Django's admin history</p></div></div>
-  {% if changes %}
-  <div class="table-wrap"><table class="data">
-    <thead><tr><th>Time</th><th>By</th><th>Change</th><th>What</th></tr></thead>
-    <tbody>{% for c in changes %}
-      <tr><td class="soft">{{ c.action_time|date:"M j, Y g:i:s a" }}</td><td>{{ c.user.username }}</td><td>{% if c.is_addition %}Added{% elif c.is_change %}Changed{% else %}Deleted{% endif %} {{ c.content_type.name }}</td><td class="strong">{{ c.object_repr }}{% if c.is_change and c.get_change_message %} <span class="soft">· {{ c.get_change_message }}</span>{% endif %}</td></tr>{% endfor %}
-    </tbody>
-  </table></div>
-  {% else %}<p class="empty-note">No changes made in User Management yet.</p>{% endif %}
-</section>
+<p class="footnote">Entries can't be edited or deleted from the app. Changes made in User management, Roles and access, KPI targets and notes appear here as “Made a change”.</p>
 {% endblock %}

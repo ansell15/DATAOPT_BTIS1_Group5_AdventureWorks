@@ -5,9 +5,10 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{% block title %}AdventureWorks Reports{% endblock %} · Group 5</title>
 <link rel="preload" href="{% static 'reports/fonts/plus-jakarta-sans-latin-wght-normal.woff2' %}" as="font" type="font/woff2" crossorigin>
-{# ?v= makes browsers fetch the new stylesheet after a design change instead of a cached one. #}
-<link rel="stylesheet" href="{% static 'reports/app.css' %}?v=navy-3">
+{# ?v= makes browsers fetch the new files after a design change instead of cached ones. #}
+<link rel="stylesheet" href="{% static 'reports/app.css' %}?v=pr3-1">
 {% block head %}{% endblock %}
+<script src="{% static 'reports/app.js' %}?v=pr3-1"></script>
 </head>
 <body{% if user.is_authenticated %} class="app"{% endif %}>
 {% if user.is_authenticated %}
@@ -22,12 +23,22 @@
         {% if perms.reports.view_customers %}<a href="{% url 'customers' %}"{% if page == "customers" %} aria-current="page"{% endif %}>Customer Profile</a>{% endif %}
         {% if perms.reports.view_revenue_loss %}<a href="{% url 'revenue_loss' %}"{% if page == "revenue_loss" %} aria-current="page"{% endif %}>Revenue and Loss</a>{% endif %}
         {% if perms.reports.view_cost %}<a href="{% url 'cost' %}"{% if page == "cost" %} aria-current="page"{% endif %}>Cost</a>{% endif %}
-        {% if perms.reports.view_auditlog %}<a href="{% url 'audit_log' %}"{% if page == "audit_log" %} aria-current="page"{% endif %}>Audit log</a>{% endif %}
-        {% if user.is_staff %}<a href="{% url 'admin:index' %}">User Management</a>{% endif %}
+        {% if perms.reports.view_kpitarget %}<a href="{% url 'kpi_targets' %}"{% if page == "kpi_targets" or page == "kpi_target_edit" %} aria-current="page"{% endif %}>KPI targets</a>{% endif %}
+        {% if perms.reports.manage_users or perms.reports.manage_access or perms.reports.view_auditlog %}
+        <details class="menu{% if page == 'users' or page == 'user_add' or page == 'user_edit' or page == 'access' or page == 'audit_log' %} current{% endif %}">
+          <summary>Admin {% include "reports/icon.html" with name="chevron" %}</summary>
+          <div class="menu-panel">
+            {% if perms.reports.manage_users %}<a href="{% url 'users' %}"{% if page == "users" or page == "user_add" or page == "user_edit" %} aria-current="page"{% endif %}>User management</a>{% endif %}
+            {% if perms.reports.manage_access %}<a href="{% url 'access' %}"{% if page == "access" %} aria-current="page"{% endif %}>Roles and access (RBAC)</a>{% endif %}
+            {% if perms.reports.view_auditlog %}<a href="{% url 'audit_log' %}"{% if page == "audit_log" %} aria-current="page"{% endif %}>Audit log</a>{% endif %}
+          </div>
+        </details>
+        {% endif %}
       </nav>
       <div class="account">
         <span class="avatar" aria-hidden="true">{{ user.username|slice:":2"|upper }}</span>
         <span class="who"><b>{{ user.username }}</b><small>{% if role and department %}{{ role }} · {{ department }}{% else %}{{ role|default:department|default:"No role" }}{% endif %}</small></span>
+        <a class="icon-btn" href="{% url 'saved_views' %}" aria-label="My saved views" title="My saved views">{% include "reports/icon.html" with name="bookmark" %}</a>
         <form method="post" action="{% url 'logout' %}">{% csrf_token %}<button class="icon-btn" type="submit" aria-label="Log out" title="Log out">{% include "reports/icon.html" with name="logout" %}</button></form>
       </div>
     </div>
@@ -37,6 +48,7 @@
 {% endwith %}
 {% endif %}
 <main class="page{% if user.is_authenticated %} wrap{% endif %}">
+{% if messages %}<ul class="messages" role="status">{% for m in messages %}<li class="{{ m.tags }}">{{ m }}</li>{% endfor %}</ul>{% endif %}
 {% block content %}{% endblock %}
 </main>
 </body>

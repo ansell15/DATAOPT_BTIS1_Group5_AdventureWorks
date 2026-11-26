@@ -12,7 +12,9 @@ if _env.exists():
             os.environ.setdefault(key.strip(), value.strip())
 
 SECRET_KEY = os.environ.get("DJANGO_SECRET_KEY", "dev-only-change-me")
-DEBUG = True
+# Off unless .env says DJANGO_DEBUG=1: with it off, errors show the app's own pages instead of Django's
+# technical page with settings and code.
+DEBUG = os.environ.get("DJANGO_DEBUG", "0") == "1"
 ALLOWED_HOSTS = ["127.0.0.1", "localhost"]
 
 INSTALLED_APPS = [

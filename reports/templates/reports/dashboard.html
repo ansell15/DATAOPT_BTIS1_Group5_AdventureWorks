@@ -3,22 +3,16 @@
 {% block title %}Dashboard{% endblock %}
 {% block head %}<script src="{% static 'reports/chart.umd.min.js' %}"></script>{% endblock %}
 {% block band %}
-<div class="band-row">
-  <div>
-    <h1>Hi, {{ user.username }}</h1>
-    <p class="band-sub">Here's how AdventureWorks is selling · {% if year %}orders placed in {{ year }}{% if year == 2011 or year == 2014 %} (partial year){% endif %}{% else %}all orders, May 31, 2011 to June 30, 2014{% endif %}</p>
-  </div>
-  <nav class="subnav" aria-label="Year">
-    <a href="?"{% if not year %} aria-current="page"{% endif %}>All years</a>
-    {% for y in years %}<a href="?year={{ y }}"{% if y == year %} aria-current="page"{% endif %}>{{ y }}{% if y == 2011 or y == 2014 %} <small>partial</small>{% endif %}</a>{% endfor %}
-  </nav>
-</div>
+{% with heading="Hi, "|add:user.username sub="Here's how AdventureWorks is selling" %}{% include "reports/_band.html" %}{% endwith %}
 {% endblock %}
 {% block content %}
 <section class="card kpi-strip" aria-label="Key figures">
-  <div class="kpi"><p class="kpi-label">Total sales</p><p class="kpi-value">{{ total_short }}</p><p class="kpi-sub">{{ data.total_sales|floatformat:"2g" }} USD</p></div>
-  <div class="kpi"><p class="kpi-label">Orders</p><p class="kpi-value">{{ data.orders|floatformat:"0g" }}</p><p class="kpi-sub">Sales orders placed</p></div>
-  <div class="kpi"><p class="kpi-label">Average order value</p><p class="kpi-value">{{ avg_order }}</p><p class="kpi-sub">Total sales ÷ orders</p></div>
+  <div class="kpi"><p class="kpi-label">Total sales</p><p class="kpi-value">{{ total_short }}</p><p class="kpi-sub">{{ data.total_sales|floatformat:"2g" }} USD</p>
+    {% include "reports/_target.html" with p=progress.total_sales %}</div>
+  <div class="kpi"><p class="kpi-label">Orders</p><p class="kpi-value">{{ data.orders|floatformat:"0g" }}</p><p class="kpi-sub">Sales orders placed</p>
+    {% include "reports/_target.html" with p=progress.orders %}</div>
+  <div class="kpi"><p class="kpi-label">Average order value</p><p class="kpi-value">{{ avg_order }}</p><p class="kpi-sub">Total sales ÷ orders</p>
+    {% include "reports/_target.html" with p=progress.avg_order_value %}</div>
   {% if top %}
   <div class="kpi"><p class="kpi-label">{{ top.label }} share of sales</p><p class="kpi-value">{{ top.share }}</p><p class="kpi-sub">{{ top.amount }}, the top category</p></div>
   {% else %}
@@ -26,9 +20,10 @@
   {% endif %}
 </section>
 
-<div class="chart-row">
+<div class="chart-grid">
   <section class="card">
-    <div class="card-head"><h2>Customer type</h2><span class="chip">{{ period }}</span></div>
+    <div class="card-head"><div><h2>Customer type</h2><p>Who buys · {{ period }}</p></div>
+      {% if types %}<button type="button" class="btn btn-ghost btn-sm" data-png="types-chart" data-name="customer-type_{{ period|slugify }}">{% include "reports/icon.html" with name="image" %} PNG</button>{% endif %}</div>
     {% if types %}
     <div class="donut">
       <canvas id="types-chart" role="img" aria-label="Donut chart of sales by customer type: {% for t in types %}{{ t.label }} {{ t.share }}{% if not forloop.last %}, {% endif %}{% endfor %}"></canvas>
@@ -39,7 +34,8 @@
   </section>
 
   <section class="card">
-    <div class="card-head"><h2>Product category</h2><span class="chip">{{ period }}</span></div>
+    <div class="card-head"><div><h2>Product category</h2><p>What sells · {{ period }}</p></div>
+      {% if categories %}<button type="button" class="btn btn-ghost btn-sm" data-png="categories-chart" data-name="product-category_{{ period|slugify }}">{% include "reports/icon.html" with name="image" %} PNG</button>{% endif %}</div>
     {% if categories %}
     <div class="donut">
       <canvas id="categories-chart" role="img" aria-label="Donut chart of sales by product category: {% for c in categories %}{{ c.label }} {{ c.share }}{% if not forloop.last %}, {% endif %}{% endfor %}"></canvas>
@@ -49,8 +45,9 @@
     {% else %}<p class="empty-note">No sales in this period.</p>{% endif %}
   </section>
 
-  <section class="card">
-    <div class="card-head"><h2>Monthly sales</h2><span class="chip">{{ period }}</span></div>
+  <section class="card wide">
+    <div class="card-head"><div><h2>Monthly sales</h2><p>When, and through which channel · {{ period }}</p></div>
+      {% if data.monthly.labels %}<button type="button" class="btn btn-ghost btn-sm" data-png="monthly-chart" data-name="monthly-sales_{{ period|slugify }}">{% include "reports/icon.html" with name="image" %} PNG</button>{% endif %}</div>
     <div class="line-legend"><span><span class="dot online"></span>Online</span><span><span class="dot reseller"></span>Reseller</span></div>
     {% if data.monthly.labels %}
     <div class="chart-box"><canvas id="monthly-chart" role="img" aria-label="Line chart of monthly sales in USD, online and reseller">Monthly sales by channel. The same figures are in the S1 table on the Sales page.</canvas></div>
@@ -58,22 +55,29 @@
   </section>
 </div>
 
-<section class="card">
+<section class="card" data-table>
   <div class="card-head">
     <div><h2>Sales by territory</h2><p>Where the orders came from · {{ period }}</p></div>
-    {% if territories %}<label class="search">{% include "reports/icon.html" with name="search" %}<span class="sr-only">Search territory or region</span><input type="search" id="territory-search" placeholder="Search territory or region" autocomplete="off"></label>{% endif %}
   </div>
   {% if territories %}
-  <div class="table-wrap"><table class="data">
-    <thead><tr><th>Territory</th><th>Region</th><th class="num">Orders</th><th class="num">Sales</th><th class="share-cell">Share of sales</th></tr></thead>
-    <tbody id="territory-rows">{% for t in territories %}
+  <div class="table-tools">
+    <label class="search">{% include "reports/icon.html" with name="search" %}<span class="sr-only">Search territory or region</span><input type="search" data-search placeholder="Search territory or region" autocomplete="off"></label>
+    <label><span class="sr-only">Filter by region</span><select class="select" data-col="1"><option value="">Region: all</option>{% for r in regions %}<option>{{ r }}</option>{% endfor %}</select></label>
+    <span class="count" data-count>{{ territories|length }} rows</span>
+    <a class="btn btn-ghost btn-sm" href="?{% if year %}year={{ year }}&amp;{% endif %}export=territories" download>{% include "reports/icon.html" with name="download" %} CSV</a>
+  </div>
+  <div class="table-scroll"><table class="data">
+    <thead><tr><th scope="col">Territory</th><th scope="col">Region</th><th scope="col" class="num">Orders</th><th scope="col" class="num">Sales (USD)</th><th scope="col" class="share-cell">Share of sales</th></tr></thead>
+    <tbody>{% for t in territories %}
       <tr data-search="{{ t.label|lower }} {{ t.region|lower }}"><td class="strong">{{ t.label }}</td><td class="soft">{{ t.region }}</td><td class="num">{{ t.orders|floatformat:"0g" }}</td><td class="num" title="{{ t.exact }} USD">{{ t.amount }}</td>
         <td class="share-cell"><div class="share"><span class="share-bar"><span style="width: {{ t.width|stringformat:'.1f' }}%"></span></span> <span class="pct">{{ t.share }}</span></div></td></tr>{% endfor %}
     </tbody>
   </table></div>
-  <p class="empty-note" id="territory-empty" hidden>No territory matches your search.</p>
+  <p class="empty-note" data-empty hidden>No territory matches the search or filter.</p>
   {% else %}<p class="empty-note">No sales in this period.</p>{% endif %}
 </section>
+
+{% include "reports/_notes.html" %}
 <p class="footnote">Sales = SubTotal in USD (after discounts, before tax and freight). Category sales = order line totals. Sources: S1, S2, C1 and Sales.SalesTerritory. Hover a legend row or amount for the exact figure.</p>
 
 {{ data|json_script:"dashboard-data" }}
@@ -152,16 +156,6 @@
     });
   }
   document.fonts ? document.fonts.ready.then(draw) : draw();
-
-  const search = document.getElementById("territory-search"), rows = [...document.querySelectorAll("#territory-rows tr")];
-  const empty = document.getElementById("territory-empty");
-  // Match the territory and region only, so typing "m" doesn't match every "$...M" amount.
-  search?.addEventListener("input", () => {
-    const q = search.value.trim().toLowerCase();
-    let shown = 0;
-    rows.forEach(r => { const hit = r.dataset.search.includes(q); r.hidden = !hit; shown += hit; });
-    if (empty) empty.hidden = shown > 0 || !rows.length;
-  });
 })();
 </script>
 {% endblock %}
