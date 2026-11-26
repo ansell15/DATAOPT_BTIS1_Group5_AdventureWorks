@@ -192,6 +192,10 @@ def dashboard(request):
     return render(request, "reports/dashboard.html", context)
 
 
+# Pages whose key figures are order totals; they come from one exact query, not added up from rounded rows.
+TOTALS_PAGES = {"sales", "revenue_loss"}
+
+
 def _report_page(request, page):
     """Sales, Customer Profile, Revenue and Loss and Cost: key figures, a chart and a table per query."""
     year = queries.parse_year(request.GET.get("year"))
@@ -205,6 +209,7 @@ def _report_page(request, page):
             return _csv(request, f"{s['code']}_{year or 'all-years'}.csv", s["columns"], s["rows"],
                         f"{s['code']} · {year or 'All years'}")
         sections = queries.module_report(page, year)
+        totals = queries.order_totals(year) if page in TOTALS_PAGES else None
     except Error:
         return _db_unavailable(request)
     for s in sections:
@@ -216,7 +221,7 @@ def _report_page(request, page):
             rows = sorted(rows, key=lambda r: -_number(r[i]))
         s["total_rows"] = len(rows)
         s["table"] = table(s["columns"], rows[:TABLE_LIMIT])
-    context = {**PAGES[page], "sections": sections, "kpis": KPIS[page]({s["code"]: s for s in sections}),
+    context = {**PAGES[page], "sections": sections, "kpis": KPIS[page]({s["code"]: s for s in sections}, totals),
                "charts": [s for s in sections if s["chart"]],
                "limitations": FINANCE_LIMITS if page in ("revenue_loss", "cost") else None}
     context.update(_page_extras(request, page, year))

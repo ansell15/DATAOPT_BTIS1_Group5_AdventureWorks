@@ -288,6 +288,22 @@ def parse_year(value):
     return int(value) if value in {str(y) for y in YEARS} else None
 
 
+# Each total is summed once over all rows and rounded once, so it matches the dashboard and SSMS to the cent.
+# Adding up the per-month rows instead would round each month first and drift a cent or two.
+ORDER_TOTALS = """SELECT (SELECT COUNT(*) FROM Sales.SalesOrderHeader) AS Orders,
+       (SELECT CAST(SUM(SubTotal) AS DECIMAL(18,2)) FROM Sales.SalesOrderHeader) AS SalesAmount,
+       (SELECT CAST(SUM(UnitPrice * OrderQty) AS DECIMAL(18,2)) FROM Sales.SalesOrderDetail) AS GrossSales,
+       (SELECT CAST(SUM(UnitPrice * UnitPriceDiscount * OrderQty) AS DECIMAL(18,2))
+          FROM Sales.SalesOrderDetail) AS Discounts,
+       (SELECT CAST(SUM(LineTotal) AS DECIMAL(18,2)) FROM Sales.SalesOrderDetail) AS NetSales"""
+
+
+def order_totals(year=None):
+    """Orders, sales, gross sales, discounts and net sales for one year or all years, each rounded once."""
+    columns, rows = run(*year_filtered(ORDER_TOTALS, year, _ORDERS))
+    return {c: v or 0 for c, v in zip(columns, rows[0])}
+
+
 def yearly_totals():
     """Orders and sales per order year, plus all years under None: the actuals KPI targets are measured against."""
     _, rows = run("SELECT YEAR(OrderDate), COUNT(*), SUM(SubTotal) FROM Sales.SalesOrderHeader "

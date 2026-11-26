@@ -157,8 +157,8 @@ def _rows_where(section, column, value):
     return {**section, "rows": [r for r in section["rows"] if r[i] == value]}
 
 
-def sales_kpis(s):
-    sales, orders = total(s["S1"], "SalesAmount"), total(s["S1"], "Orders")
+def sales_kpis(s, totals):
+    sales, orders = float(totals["SalesAmount"]), totals["Orders"]
     best = max(s["S4"]["rows"], key=lambda r: r[4], default=None)
     return [
         _kpi("Total sales", usd_compact(sales), f"{sales:,.2f} USD"),
@@ -169,7 +169,7 @@ def sales_kpis(s):
     ]
 
 
-def customer_kpis(s):
+def customer_kpis(s, totals=None):
     c1 = s["C1"]
     buyers, on_file, sales = total(c1, "CustomersWithOrders"), total(c1, "Customers"), total(c1, "SalesAmount")
     store_sales = total(_rows_where(c1, "CustomerType", "Store"), "SalesAmount")
@@ -184,8 +184,8 @@ def customer_kpis(s):
     ]
 
 
-def revenue_loss_kpis(s):
-    gross, discounts, net = (total(s["RL1"], c) for c in ("GrossSales_USD", "Discounts_USD", "NetSales_USD"))
+def revenue_loss_kpis(s, totals):
+    gross, discounts, net = (float(totals[c]) for c in ("GrossSales", "Discounts", "NetSales"))
     shortfall, lines = total(s["RL4"], "BelowCostShortfall_USD"), total(s["RL4"], "BelowCostLineCount")
     return [
         _kpi("Gross sales", usd_compact(gross), f"{gross:,.2f} USD"),
@@ -195,7 +195,7 @@ def revenue_loss_kpis(s):
     ]
 
 
-def cost_kpis(s):
+def cost_kpis(s, totals=None):
     actual, variance = total(s["Co1"], "ActualCost_USD"), total(s["Co1"], "CostVariance_USD")
     received, rejected = total(s["Co3"], "ReceivedQuantity_Units"), total(s["Co3"], "RejectedQuantity_Units")
     freight, pos = total(s["Co5"], "Freight_USD"), total(s["Co5"], "PurchaseOrderCount")
@@ -208,6 +208,8 @@ def cost_kpis(s):
     ]
 
 
+# Sales and Revenue and Loss take their totals from queries.order_totals, summed once, so they match the
+# dashboard and SSMS to the cent.
 KPIS = {"sales": sales_kpis, "customers": customer_kpis, "revenue_loss": revenue_loss_kpis, "cost": cost_kpis}
 # Tables this long show their largest rows; the CSV download has every row.
 TABLE_LIMIT = 500

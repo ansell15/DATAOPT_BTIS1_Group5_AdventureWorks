@@ -15,6 +15,7 @@ class Command(BaseCommand):
         steps = [(f"{name}: all years", partial(queries.module_report, name)) for name in queries.MODULES]
         steps.append(("Dashboard, all years", partial(queries.dashboard_data, None)))
         steps += [(f"Dashboard, {year}", partial(queries.dashboard_data, year)) for year in queries.YEARS]
+        steps.append(("Report totals, all years", queries.order_totals))
         steps.append(("KPI target actuals", queries.yearly_totals))
         started = time.perf_counter()
         for label, step in steps:

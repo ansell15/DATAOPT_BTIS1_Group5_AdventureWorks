@@ -173,6 +173,13 @@ def fake_report(page, year=None, only=None):
     return [fake_section(code) for code in MODULE_CODES[page] if not only or code == only]
 
 
+FAKE_TOTALS = {"Orders": 31465, "SalesAmount": Decimal("109846381.40"), "GrossSales": Decimal("110373889.31"),
+               "Discounts": Decimal("527507.94"), "NetSales": Decimal("109846381.40")}
+# With new= the patch passes no extra argument, so it can sit on a whole test class.
+fake_totals = patch("reports.views.queries.order_totals", new=lambda year=None: FAKE_TOTALS)
+
+
+@fake_totals
 class ModulePageTests(TestCase):
     databases = {"default"}
 
@@ -451,6 +458,7 @@ def make_department(name, *codenames):
     return group
 
 
+@fake_totals
 class DepartmentAccessTests(TestCase):
     databases = {"default"}
 
@@ -527,6 +535,7 @@ class DepartmentAccessTests(TestCase):
             self.assertIsNotNone(user_department(User.objects.get(username=name)))
 
 
+@fake_totals
 class AuditLogTests(TestCase):
     databases = {"default"}
 
@@ -651,7 +660,8 @@ class WarmupCommandTests(SimpleTestCase):
         out = StringIO()
         call_command("warmup", stdout=out)
         self.assertEqual([c.args[0] for c in run.call_args_list],
-                         [sql for m in queries.MODULES.values() for _, _, _, sql in m["queries"]])
+                         [sql for m in queries.MODULES.values() for _, _, _, sql in m["queries"]]
+                         + [queries.ORDER_TOTALS])
         self.assertEqual([c.args[0] for c in dashboard.call_args_list], [None, 2011, 2012, 2013, 2014])
         totals.assert_called_once()
         text = out.getvalue()
@@ -744,6 +754,15 @@ class YearFilterTests(SimpleTestCase):
         sql = dict((code, sql) for code, _, _, sql in q.SALES)["S4"]
         self.assertIn("BETWEEN 2012 AND 2013", sql)
 
+    def test_order_totals_are_summed_once_for_the_year(self):
+        row = (14182, Decimal("43622479.05"), Decimal("1"), Decimal("2"), Decimal("3"))
+        with patch("reports.queries.run", return_value=(["Orders", "SalesAmount", "GrossSales", "Discounts",
+                                                         "NetSales"], [row])) as run:
+            totals = q.order_totals(2013)
+        self.assertEqual(totals["SalesAmount"], Decimal("43622479.05"))
+        # Every one of the 5 subqueries reads a dated table, so each gets the year.
+        self.assertEqual(run.call_args.args[1], [2013] * 5)
+
     def test_yearly_totals_add_up_to_all_years(self):
         rows = [(2012, 10, Decimal("100")), (2013, 30, Decimal("300"))]
         with patch("reports.queries.run", return_value=(["Y", "O", "S"], rows)):
@@ -804,17 +823,20 @@ class PagesHelperTests(SimpleTestCase):
                                                               (2013, 1, "Reseller", 30, Decimal("300"), 0)]},
                     "S4": {"columns": COLUMNS["S4"], "rows": [(3, "March", 1, 0, Decimal("50")),
                                                               (5, "May", 1, 0, Decimal("90"))]}}
-        kpis = {k["label"]: k["value"] for k in sales_kpis(sections)}
-        self.assertEqual(kpis["Total sales"], "$400")
-        self.assertEqual(kpis["Orders"], "40")
-        self.assertEqual(kpis["Average order value"], "$10.00")
+        kpis = {k["label"]: k for k in sales_kpis(sections, FAKE_TOTALS)}
+        self.assertEqual(kpis["Total sales"]["sub"], "109,846,381.40 USD")
+        self.assertEqual(kpis["Orders"]["value"], "31,465")
+        self.assertEqual(kpis["Average order value"]["value"], "$3,491.07")
+        kpis = {k["label"]: k["value"] for k in kpis.values()}
         self.assertEqual(kpis["Best month (full years)"], "May")
 
     def test_revenue_loss_and_cost_kpis(self):
         sections = {"RL1": {"columns": COLUMNS["RL1"], "rows": [(2013, 1, "Online", 1, 200, 20, 180)]},
                     "RL4": {"columns": COLUMNS["RL4"], "rows": [(1, "x", 3, 4, Decimal("12.5"))]}}
-        kpis = {k["label"]: k for k in revenue_loss_kpis(sections)}
+        totals = {"GrossSales": Decimal("200"), "Discounts": Decimal("20"), "NetSales": Decimal("180")}
+        kpis = {k["label"]: k for k in revenue_loss_kpis(sections, totals)}
         self.assertEqual(kpis["Discounts given"]["sub"], "10.0% of gross sales")
+        self.assertEqual(kpis["Net sales"]["sub"], "180.00 USD, the same as total sales")
         self.assertEqual(kpis["Below-cost shortfall"]["sub"], "3 lines sold below cost")
         sections = {"Co1": {"columns": COLUMNS["Co1"], "rows": [(2013, 10, 10, 0, 1)]},
                     "Co2": {"columns": COLUMNS["Co2"], "rows": [(2013, "r", 2, 7)]},
@@ -824,6 +846,7 @@ class PagesHelperTests(SimpleTestCase):
         self.assertEqual((kpis["Scrapped units"], kpis["Vendor rejection rate"]), ("7", "2.5%"))
 
 
+@fake_totals
 class ReportPageTests(TestCase):
     databases = {"default"}
 
@@ -978,6 +1001,7 @@ class KPITargetPageTests(TestCase):
         self.assertFalse(KPITarget.objects.exists())
 
 
+@fake_totals
 @patch("reports.views.queries.module_report", side_effect=fake_report)
 class NoteTests(TestCase):
     databases = {"default"}
