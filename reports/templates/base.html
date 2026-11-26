@@ -6,9 +6,9 @@
 <title>{% block title %}AdventureWorks Reports{% endblock %} · Group 5</title>
 <link rel="preload" href="{% static 'reports/fonts/plus-jakarta-sans-latin-wght-normal.woff2' %}" as="font" type="font/woff2" crossorigin>
 {# ?v= makes browsers fetch the new files after a design change instead of cached ones. #}
-<link rel="stylesheet" href="{% static 'reports/app.css' %}?v=pr3-1">
+<link rel="stylesheet" href="{% static 'reports/app.css' %}?v=pr3-2">
 {% block head %}{% endblock %}
-<script src="{% static 'reports/app.js' %}?v=pr3-1"></script>
+<script src="{% static 'reports/app.js' %}?v=pr3-2"></script>
 </head>
 <body{% if user.is_authenticated %} class="app"{% endif %}>
 {% if user.is_authenticated %}

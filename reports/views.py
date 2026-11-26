@@ -142,7 +142,10 @@ HOME_PAGES = [("reports.view_sales", "sales"), ("reports.view_customers", "custo
 
 
 def _metric_text(metric, value):
-    return f"{float(value):,.0f}" if metric == "orders" else usd_compact(value)
+    if metric == "orders":
+        return f"{float(value):,.0f}"
+    # An average order is a few thousand dollars, so it is shown exactly; totals are in millions.
+    return f"${float(value):,.2f}" if metric == "avg_order_value" else usd_compact(value)
 
 
 def _progress(metric, actual, target):

@@ -1,7 +1,7 @@
 from django import forms
 from django.contrib.auth.models import Group, User
 
-from reports.models import KPITarget, ReportNote, SavedFilter
+from reports.models import YEARS, KPITarget, ReportNote, SavedFilter
 from reports.roles import ROLES
 
 
@@ -65,7 +65,12 @@ class KPITargetForm(forms.ModelForm):
     class Meta:
         model = KPITarget
         fields = ["metric", "year", "target"]
-        labels = {"metric": "Figure", "year": "Year (blank = all years)", "target": "Target"}
+        labels = {"metric": "Figure", "year": "Year", "target": "Target"}
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields["metric"].choices = [("", "Choose a figure")] + KPITarget.METRICS
+        self.fields["year"].choices = [("", "All years")] + [(y, str(y)) for y in YEARS]
 
     def clean_target(self):
         target = self.cleaned_data["target"]

@@ -253,6 +253,7 @@ pre.code { margin: 0; padding: 18px 20px; overflow-x: auto; border-radius: 12px;
 .tag { display: inline-block; width: 8px; height: 8px; margin-right: 4px; border-radius: 50%; background: #9aa3b5; font-size: 0; vertical-align: middle; }
 .tag-login { background: #1baf7a; } .tag-logout { background: #2a78d6; } .tag-page_view { background: #9aa3b5; }
 .tag-login_failed { background: #eda100; } .tag-denied { background: #d64545; }
+.tag-export { background: #6250d6; } .tag-change { background: #eb6834; }
 .pager { display: flex; align-items: center; justify-content: center; gap: 14px; padding-top: 16px; color: var(--muted); font-size: 13px; }
 
 /* Shared controls added for Progress Report 3 */

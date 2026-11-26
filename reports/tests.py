@@ -960,6 +960,7 @@ class KPITargetPageTests(TestCase):
         target = KPITarget.objects.get()
         page = self.client.get("/kpi-targets/")
         self.assertContains(page, "96.9%")
+        self.assertContains(page, "All years")
         self.assertContains(page, "Below target")
         self.client.post(f"/kpi-targets/{target.pk}/", {"metric": "total_sales", "year": "2013", "target": "40000000"})
         target.refresh_from_db()
