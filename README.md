@@ -1,8 +1,10 @@
 # AdventureWorks Data Analytics and Reporting System
 
-DATAOPT BTIS1 Group 5. A Django app that reads the AdventureWorks2019 database (SQL Server) and shows
-4 report modules (Sales, Customer Profile, Revenue and Loss, Cost) and a dashboard, behind a login with
-4 roles and admin-made departments, with an audit log. AdventureWorks is read only: the app connects as the `aw_app` login, which can't write.
+DATAOPT BTIS1 Group 5. A Django app that reads the AdventureWorks2019 database (SQL Server) live and shows a
+dashboard and 4 report modules (Sales, Customer Profile, Revenue and Loss, Cost), each with key figures, charts,
+filterable tables and CSV and PNG downloads. Access is role-based (4 roles plus admin-made departments), and
+an audit log records sign-ins, pages opened, denials, downloads and changes. AdventureWorks is read only: the
+app connects as the `aw_app` login, which can't write.
 
 ## Setup (Windows)
 
@@ -17,6 +19,7 @@ notepad .env
 Fill in `AW_PASSWORD` (the aw_app password) and `DEMO_PASSWORD` (password for the demo users).
 `AW_HOST` is your SQL Server instance. On the same machine, `lpc:<COMPUTER-NAME>\<INSTANCE>` connects
 instantly; `localhost\<INSTANCE>` can take about 9 seconds per connection when SQL Server Browser is off.
+Debug mode is off unless `.env` has `DJANGO_DEBUG=1`.
 
 ```bat
 py -m venv .venv
@@ -25,45 +28,67 @@ pip install -r requirements.txt
 python manage.py migrate
 python manage.py seed_roles
 python manage.py test reports
+python manage.py warmup
 python manage.py runserver
 ```
 
 Open http://127.0.0.1:8000/ and sign in as `admin1`, `manager1`, `supervisor1` or `employee1`, or a
 department user: `marketing1`, `finance1`, `production1` or `store1`.
 
-After pulling new code, run `python manage.py migrate` before `runserver`: it adds the audit log table
-and gives the 4 roles their page permissions.
+After pulling new code, run `python manage.py migrate` before `runserver`: it adds new tables and gives
+the 4 roles the permissions of any new feature.
 
-Before a demo, run `python manage.py warmup`. After SQL Server has been idle, the first visit to Sales
+Before a demo, run `python manage.py warmup`. After SQL Server has been idle, the first visit to a page
 can take over a minute while SQL Server reloads the data; warmup runs every page's queries once and
 prints how long each took, so no page is slow in front of the reviewer.
 
-## Roles
+## Pages
 
-| Page | Administrator | Manager | Supervisor | Employee |
+| Page | What it shows |
+|---|---|
+| Dashboard | Total sales, orders, average order value and top category (with KPI target progress), customer type and product category charts, monthly sales, and a scrollable sales-by-territory table |
+| Sales | S1 monthly sales by channel, S2 territory and category, S3 salespeople, S4 seasonality |
+| Customer Profile | C1 individuals vs stores, C2 repeat buyers, C3 spend by income, C4 location |
+| Revenue and Loss | RL1 gross, discounts and net sales, RL2 lines sold below cost, RL3 reconciliation, RL4 shortfall by product, RL5 special offers |
+| Cost | Co1 planned vs actual cost, Co2 scrap, Co3 vendor rejection, Co4 cost history, Co5 freight, Co6 cost by location, Co7 quantities still to receive |
+| KPI targets | Targets for total sales, orders and average order value per year, with live progress |
+| User management | Add, edit, deactivate and delete users; set each one's role and departments and password |
+| Roles and access | The RBAC matrix (tick what each role and department may do) and departments |
+| Audit log | Every sign-in, failed sign-in, sign-out, page opened, 403, download and change |
+| My saved views | Each user's own named views (page and year) |
+
+Every report page has the Year filter (all years or 2011 to 2014) in its frozen header, a chart per query
+with a PNG download, and a table per query that scrolls, can be searched and filtered, and downloads as CSV
+(all rows, for the chosen year). Each table can show the SQL behind it.
+
+## Roles (default RBAC matrix)
+
+| Permission | Administrator | Manager | Supervisor | Employee |
 |---|---|---|---|---|
 | Dashboard, Sales, Customer Profile | View | View | View | View |
 | Revenue and Loss, Cost | View | View | View | 403 (blocked on the server) |
-| User Management (`/admin/`) | View, Edit, Delete | No access | No access | No access |
-| Audit log | View | No access | No access | No access |
+| KPI targets | View, Add, Edit, Delete | View, Add, Edit | View | No access |
+| Report notes | View, Add, Edit, Delete | View, Add, Edit, Delete | View, Add, Edit | View |
+| Saved views (own only) | View, Add, Edit, Delete | View, Add, Edit, Delete | View, Add, Edit, Delete | View, Add, Edit, Delete |
+| User management, Roles and access, Audit log | Yes | No access | No access | No access |
+
+The Administrator can change any of this on the Roles and access page; every page checks the permission on
+the server before running a query, so typing an address can't get around a hidden menu link.
 
 ## Departments
 
-Each page has its own permission (`reports.view_sales` and so on). Roles and departments are both groups
-holding those permissions, and a user can open a page if any of their groups allows it. In User
-Management → Groups, the Administrator can add a department, tick its pages and add people to it.
-`seed_roles` creates 4 examples: Sales and Marketing (`marketing1`), Finance (`finance1`, also an
-Employee), Production (`production1`) and Store staff (`store1`).
-
-## Audit log
-
-`/audit-log/` lists every sign-in, failed sign-in, sign-out, page opened and 403, with user, page,
-result, IP address and time, plus the changes made in User Management.
+Each page and action has its own permission (`reports.view_sales`, `reports.add_kpitarget` and so on). Roles
+and departments are both groups holding those permissions, and a user can do something if any of their groups
+allows it. `seed_roles` creates 4 example departments: Sales and Marketing (`marketing1`), Finance
+(`finance1`, also an Employee), Production (`production1`) and Store staff (`store1`).
 
 ## Where things are
 
-- `reports/queries.py`: every SQL query the app runs (S1 to S3, C1 to C4, dashboard).
-- `reports/roles.py`: the 4 roles' default pages and the `access_required` rule that returns 403.
+- `reports/queries.py`: every SQL query the app runs, and the Year filter that limits dated tables to one year.
+- `reports/sql/`: Teves' Revenue and Loss (RL1 to RL5) and Cost (Co1 to Co7) queries, run as written.
+- `reports/pages.py`: each report page's charts, key figures and plain column names.
+- `reports/views.py`: the pages, CSV downloads, notes, saved views, KPI targets, users and access.
+- `reports/roles.py`: the default RBAC matrix and the `access_required` rule that returns 403.
 - `reports/audit.py`: the sign-in receivers and the middleware that write the audit log.
-- `reports/sql/`: prepared Revenue and Loss (RL1 to RL5) and Cost (Co1 to Co7) queries.
+- `reports/static/reports/app.js`: charts, PNG downloads, table search and filters.
 - `awreports/routers.py`: keeps Django's own tables in SQLite, never in AdventureWorks.
