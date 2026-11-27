@@ -36,7 +36,7 @@ CHARTS = {
     "S4": {"title": "Average sales by calendar month (full years)", "type": "bar", "x": "MonthName",
            "y": "AvgSalesPerYear", "x_title": "Month"},
     # Two parts of one whole: a segmented bar, not a 2-slice pie (dataviz anti-pattern).
-    "C1": {"title": "Share of sales by customer type", "type": "segmented", "x": "CustomerType", "y": "SalesAmount"},
+    "C1": {"title": "Share of sales by customer type", "type": "segmented", "x": "CustomerType", "y": "SalesAmount", "sort": True},
     # Individuals and stores differ 30-fold in count, so each type is shown as its own 100% bar.
     "C2": {"title": "How often each customer type orders", "type": "bar",
            "x": "CustomerType", "series": "OrderBucket", "y": "Customers", "stacked": True, "horizontal": True,
