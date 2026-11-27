@@ -34,28 +34,35 @@ CHARTS = {
     "S3": {"title": "Top 10 salespeople by sales", "type": "bar", "x": "SalesPerson", "y": "SalesAmount",
            "horizontal": True, "top": 10},
     "S4": {"title": "Average sales by calendar month (full years)", "type": "bar", "x": "MonthName",
-           "y": "AvgSalesPerYear"},
-    "C1": {"title": "Sales by customer type", "type": "doughnut", "x": "CustomerType", "y": "SalesAmount"},
-    "C2": {"title": "Customers by number of orders placed", "type": "bar", "x": "OrderBucket",
-           "series": "CustomerType", "y": "Customers", "unit": "count"},
-    "C3": {"title": "Average spend per individual customer by yearly income", "type": "bar", "x": "IncomeBand",
-           "y": "AvgSpendPerCustomer"},
+           "y": "AvgSalesPerYear", "x_title": "Month"},
+    # Two parts of one whole: a segmented bar, not a 2-slice pie (dataviz anti-pattern).
+    "C1": {"title": "Share of sales by customer type", "type": "segmented", "x": "CustomerType", "y": "SalesAmount"},
+    # Individuals and stores differ 30-fold in count, so each type is shown as its own 100% bar.
+    "C2": {"title": "How often each customer type orders", "type": "bar",
+           "x": "CustomerType", "series": "OrderBucket", "y": "Customers", "stacked": True, "horizontal": True,
+           "normalize": True, "y_title": "Share of customers (%)"},
+    # Horizontal so the long band names fit; the bands keep their low-to-high order.
+    "C3": {"title": "Average spend per individual by income", "type": "bar", "x": "IncomeBand",
+           "y": "AvgSpendPerCustomer", "horizontal": True},
     "C4": {"title": "Buying customers by territory", "type": "bar", "x": "Territory", "series": "CustomerType",
            "y": "Customers", "unit": "count", "stacked": True, "horizontal": True, "sort": True},
-    "RL1": {"title": "Monthly discounts given, by channel", "type": "line", "x": ("SalesYear", "SalesMonth"),
-            "series": "SalesChannel", "y": "Discounts_USD"},
-    "RL2": {"title": "Below-cost shortfall by month", "type": "bar", "x": "OrderDate", "month": True,
+    # Online orders never get a discount, so a channel split would add a flat line at 0.
+    "RL1": {"title": "Monthly discounts given (all on reseller orders)", "type": "line",
+            "x": ("SalesYear", "SalesMonth"), "y": "Discounts_USD"},
+    "RL2": {"title": "Below-cost shortfall by month", "type": "line", "x": "OrderDate", "month": True,
             "y": "BelowCostShortfall_USD"},
     "RL4": {"title": "Top 10 products by below-cost shortfall", "type": "bar", "x": "ProductName",
             "y": "BelowCostShortfall_USD", "horizontal": True, "top": 10},
+    # top drops offers with no discount (No Discount itself).
     "RL5": {"title": "Discounts by special offer", "type": "bar", "x": "SpecialOfferDescription",
-            "y": "Discounts_USD", "horizontal": True, "sort": True},
-    "Co1": {"title": "Planned vs actual production cost by year", "type": "bar", "x": "ProductionYear",
-            "y": ["PlannedCost_USD", "ActualCost_USD"]},
+            "y": "Discounts_USD", "horizontal": True, "top": 20, "x_title": "Special offer"},
+    "Co1": {"title": "Planned vs actual production cost by year", "type": "bar",
+            "x": "ProductionYear", "y": ["PlannedCost_USD", "ActualCost_USD"], "y_title": "Cost (USD)"},
     "Co2": {"title": "Scrapped units by reason", "type": "bar", "x": "ScrapReason", "y": "ScrapQuantity_Units",
             "unit": "count", "horizontal": True, "sort": True},
-    "Co3": {"title": "Top 10 vendors by rejection rate", "type": "bar", "x": "VendorName",
-            "y": "RejectionRate_Percent", "unit": "percent", "horizontal": True, "top": 10},
+    # By rejected units, not rate: a vendor with 9 rejects out of 153 would otherwise top the list.
+    "Co3": {"title": "Top 10 vendors by rejected units", "type": "bar", "x": "VendorName",
+            "y": "RejectedQuantity_Units", "unit": "count", "horizontal": True, "top": 10},
     "Co5": {"title": "Purchase order freight by year and shipping method", "type": "bar", "x": "PurchaseYear",
             "series": "ShippingMethod", "y": "Freight_USD", "stacked": True},
     "Co6": {"title": "Actual routing cost by production location", "type": "bar", "x": "ProductionLocation",
@@ -109,18 +116,38 @@ def build_chart(spec, columns, rows):
             if name not in names:
                 names.append(name)
             cells[name] = cells.get(name, 0.0) + _number(row[index[y]])
+    if spec.get("normalize"):
+        # Each label's series as a percentage of that label's total (a 100% stacked bar).
+        for cells in totals.values():
+            whole = sum(cells.values())
+            for name in cells:
+                cells[name] = cells[name] / whole * 100 if whole else 0.0
     labels = list(totals)
     if spec.get("sort") or spec.get("top"):
         labels.sort(key=lambda label: -sum(totals[label].values()))
     if spec.get("top"):
         labels = [label for label in labels if sum(totals[label].values()) > 0][: spec["top"]]
+    grand = sum(sum(cells.values()) for cells in totals.values())
+    if len(ys) == 1 and not spec.get("normalize"):
+        y_title = column_label(ys[0])
+    else:
+        y_title = {"usd": "Amount (USD)", "count": "Count", "percent": "Percent (%)"}[spec.get("unit", "usd")]
+    month = spec.get("month") or isinstance(spec["x"], tuple)
     return {
-        "title": spec["title"], "type": spec["type"], "unit": spec.get("unit", "usd"),
+        "title": spec["title"], "type": spec["type"],
+        "unit": "percent" if spec.get("normalize") else spec.get("unit", "usd"),
+        "y_title": spec.get("y_title", y_title), "x_title": spec.get("x_title") or ("Month" if month else column_label(xs[0])),
         "horizontal": spec.get("horizontal", False), "stacked": spec.get("stacked", False),
         "labels": labels,
         "datasets": [{"label": n, "data": [round(totals[label].get(n, 0.0), 2) for label in labels]} for n in names],
+        # The parts with their figures, listed under a segmented bar.
+        "parts": ([{"label": label, "amount": usd_compact(sum(totals[label].values())) if spec.get("unit", "usd") == "usd"
+                    else f"{sum(totals[label].values()):,.0f}",
+                    "share": f"{sum(totals[label].values()) / grand * 100:.1f}%" if grand else "—"}
+                   for label in labels] if spec["type"] == "segmented" else []),
         # Horizontal bars get a row each, so long names stay readable.
-        "height": max(260, 34 * len(labels) + 70) if spec.get("horizontal") else 300,
+        "height": (150 if spec["type"] == "segmented" else
+                   max(260, 34 * len(labels) + 90) if spec.get("horizontal") else 320),
     }
 
 

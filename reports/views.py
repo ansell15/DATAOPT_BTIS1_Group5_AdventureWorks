@@ -190,6 +190,21 @@ def dashboard(request):
                         in zip(bars(terr["labels"], terr["sales"]), terr["regions"], terr["orders"])],
         "regions": sorted(set(terr["regions"])),
         "progress": progress,
+        # Drawn by app.js like every report chart. Customer type has 2 parts of one whole, so a segmented bar;
+        # categories are compared with each other, so ranked bars; months are a trend, so a line.
+        "charts": {
+            "types": {"title": "Share of sales by customer type", "type": "segmented", "unit": "usd",
+                      "labels": [t for t, _ in types], "datasets": [{"label": "Sales", "data": [v for _, v in types]}]},
+            "categories": {"title": "Sales by product category", "type": "bar", "unit": "usd", "horizontal": True,
+                           "stacked": False, "labels": data["categories"]["labels"],
+                           "datasets": [{"label": "Sales (USD)", "data": data["categories"]["sales"]}],
+                           "x_title": "", "y_title": "Sales (USD)"},
+            "monthly": {"title": "Monthly sales by channel", "type": "line", "unit": "usd", "stacked": False,
+                        "labels": data["monthly"]["labels"],
+                        "datasets": [{"label": "Online", "data": data["monthly"]["online"]},
+                                     {"label": "Reseller", "data": data["monthly"]["reseller"]}],
+                        "x_title": "Month", "y_title": "Sales (USD)"},
+        },
     }
     context.update(_page_extras(request, "dashboard", year))
     return render(request, "reports/dashboard.html", context)

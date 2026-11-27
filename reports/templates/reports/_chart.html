@@ -5,6 +5,7 @@
       <p>{{ period }}{% if year and not s.by_year %} · not filtered by year{% endif %} · <a href="#{{ s.code }}">see the table</a></p></div>
     <button type="button" class="btn btn-ghost btn-sm" data-png="chart-{{ s.code }}" data-name="{{ s.code }}_{{ period|slugify }}">{% include "reports/icon.html" with name="image" %} PNG</button>
   </div>
-  <div class="chart-box" style="min-height: {{ s.chart.height }}px"><canvas id="chart-{{ s.code }}" data-chart="chart-data-{{ s.code }}" role="img" aria-label="{{ s.chart.title }}, {{ period }}. The same figures are in the {{ s.code }} table.">{{ s.chart.title }}. The same figures are in the {{ s.code }} table.</canvas></div>
+  <div class="chart-box{% if s.chart.parts %} chart-box-short{% endif %}" style="min-height: {{ s.chart.height }}px"><canvas id="chart-{{ s.code }}" data-chart="chart-data-{{ s.code }}" role="img" aria-label="{{ s.chart.title }}, {{ period }}. The same figures are in the {{ s.code }} table.">{{ s.chart.title }}. The same figures are in the {{ s.code }} table.</canvas></div>
+  {% if s.chart.parts %}<ul class="legend">{% for part in s.chart.parts %}<li><span class="dot {{ part.label|slugify }}"></span>{{ part.label }} <b>{{ part.amount }}</b> <span class="pct">{{ part.share }}</span></li>{% endfor %}</ul>{% endif %}
   {% with "chart-data-"|add:s.code as source %}{{ s.chart|json_script:source }}{% endwith %}
 </section>
