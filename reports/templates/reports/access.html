@@ -2,7 +2,7 @@
 {% block title %}Roles and access{% endblock %}
 {% block band %}
 <div class="band-row">
-  <div><h1>Roles and access (RBAC)</h1><p class="band-sub">Tick what each role and department may open or change. Every page checks this on the server.</p></div>
+  <div><h1>Roles and access (RBAC)</h1><p class="band-sub">Switch on what each role and department may open or change. Every page checks this on the server.</p></div>
 </div>
 {% endblock %}
 {% block content %}
@@ -17,7 +17,7 @@
         <tr class="section"><td colspan="{{ groups|length|add:1 }}">{{ section }}</td></tr>
         {% for code, label, cells in items %}
         <tr><td class="strong">{{ label }}</td>
-          {% for g, on, locked in cells %}<td><input type="checkbox" name="p-{{ g.pk }}-{{ code }}" aria-label="{{ g.name }}: {{ section }} {{ label }}"{% if on or locked %} checked{% endif %}{% if locked %} disabled title="The Administrator role always keeps this, so no one is locked out"{% endif %}></td>{% endfor %}
+          {% for g, on, locked in cells %}<td><input type="checkbox" role="switch" name="p-{{ g.pk }}-{{ code }}" aria-label="{{ g.name }}: {{ section }} {{ label }}"{% if on or locked %} checked{% endif %}{% if locked %} disabled title="The Administrator role always keeps this, so no one is locked out"{% endif %}></td>{% endfor %}
         </tr>
         {% endfor %}
         {% endfor %}
@@ -28,7 +28,7 @@
 </section>
 
 <section class="card">
-  <div class="card-head"><div><h2>Departments</h2><p>Groups of people beyond the 4 roles, for example store staff or a finance team. Add one, then tick its pages above and add people in <a href="{% url 'users' %}">User management</a>.</p></div></div>
+  <div class="card-head"><div><h2>Departments</h2><p>Groups of people beyond the 4 roles, for example store staff or a finance team. Add one, then switch on its pages above and add people in <a href="{% url 'users' %}">User management</a>.</p></div></div>
   <form method="post" action="{% url 'department_add' %}" class="inline-form">{% csrf_token %}
     <div class="field"><label for="{{ form.name.id_for_label }}">{{ form.name.label }}</label>{{ form.name }}</div>
     <button class="btn btn-primary" type="submit">{% include "reports/icon.html" with name="plus" %} Add department</button>
