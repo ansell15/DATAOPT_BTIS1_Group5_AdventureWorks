@@ -344,22 +344,25 @@ ul.errorlist { margin: 6px 0 0; padding: 0; list-style: none; color: var(--dange
 .row-actions { display: flex; gap: 8px; justify-content: flex-end; }
 .row-actions form { margin: 0; }
 
-/* Roles and access matrix */
-table.matrix td, table.matrix th { text-align: center; }
-table.matrix td:first-child, table.matrix th:first-child { text-align: left; }
-table.matrix tr.section td { padding-top: 16px; color: var(--muted); font-size: 12px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; background: var(--surface); }
-/* Each permission is an on/off switch; still a real checkbox underneath, so the form and keyboard work as before. */
-table.matrix input { appearance: none; -webkit-appearance: none; position: relative; width: 38px; height: 22px; margin: 0;
-  vertical-align: middle; border-radius: 999px; background: var(--border-input); cursor: pointer; transition: background .15s; }
-table.matrix input::before { content: ""; position: absolute; top: 3px; left: 3px; width: 16px; height: 16px; border-radius: 50%;
+/* Roles and access: one role or department open at a time, each permission an on/off switch.
+   Still a real checkbox underneath, so the form and keyboard work as before. */
+.access-list tr.is-open td { background: var(--green-soft); }
+.perm-sections { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+@media (max-width: 760px) { .perm-sections { grid-template-columns: 1fr; } }
+.perm-group { margin: 0; padding: 6px 16px 8px; border: 1px solid var(--border); border-radius: 12px; min-width: 0; }
+.perm-group legend { padding: 0 6px; color: var(--muted); font-size: 12px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; }
+.perm-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 44px; font-weight: 600; cursor: pointer; }
+.perm-row + .perm-row { border-top: 1px solid var(--grid); }
+.perm-row small { display: block; font-weight: 500; }
+.perm-row input { flex: none; appearance: none; -webkit-appearance: none; position: relative; width: 38px; height: 22px; margin: 0;
+  border-radius: 999px; background: var(--border-input); cursor: pointer; transition: background .15s; }
+.perm-row input::before { content: ""; position: absolute; top: 3px; left: 3px; width: 16px; height: 16px; border-radius: 50%;
   background: #fff; box-shadow: 0 1px 2px rgba(28, 34, 48, .25); transition: transform .15s; }
-table.matrix input:checked { background: var(--green-ink); }
-table.matrix input:checked::before { transform: translateX(16px); }
-table.matrix input:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
-table.matrix input:disabled { opacity: .5; cursor: not-allowed; }
-table.matrix tbody tr:not(.section):hover td { background: var(--hover); }
-@media (prefers-reduced-motion: reduce) { table.matrix input, table.matrix input::before { transition: none; } }
-table.matrix th small { display: block; color: var(--muted); font-weight: 500; }
+.perm-row input:checked { background: var(--green-ink); }
+.perm-row input:checked::before { transform: translateX(16px); }
+.perm-row input:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
+.perm-row input:disabled { opacity: .5; cursor: not-allowed; }
+@media (prefers-reduced-motion: reduce) { .perm-row input, .perm-row input::before { transition: none; } }
 @media (max-width: 700px) {
   .form-grid { grid-template-columns: 1fr; }
 }

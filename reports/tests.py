@@ -1,3 +1,4 @@
+import re
 import json
 import os
 from decimal import Decimal
@@ -1153,10 +1154,29 @@ class AccessPageTests(TestCase):
                     data[f"p-{g.pk}-{code}"] = "on"
         return data
 
-    def test_matrix_lists_roles_and_permissions(self):
+    def test_list_shows_groups_and_no_switches_until_one_is_opened(self):
         response = self.client.get("/access/")
-        for text in ("Administrator", "Employee", "Revenue and Loss", "KPI targets", "Report notes", "Audit log"):
+        for text in ("Administrator", "Employee", "Edit access"):
             self.assertContains(response, text)
+        self.assertNotContains(response, 'role="switch"')
+
+    def test_opening_a_group_shows_only_its_switches(self):
+        employee = Group.objects.get(name="Employee")
+        response = self.client.get(f"/access/?group={employee.pk}")
+        for text in ("Access for Employee", "Revenue and Loss", "KPI targets", "Report notes", "Audit log"):
+            self.assertContains(response, text)
+        names = set(re.findall(r'name="p-(\d+)-', response.content.decode()))
+        self.assertEqual(names, {str(employee.pk)})
+        self.assertEqual(self.client.get("/access/?group=abc").status_code, 200)
+
+    def test_saving_one_group_leaves_the_others_alone(self):
+        employee = Group.objects.get(name="Employee")
+        admin = Group.objects.get(name="Administrator")
+        before = set(admin.permissions.values_list("codename", flat=True))
+        response = self.client.post("/access/", {"groups": [str(employee.pk)], f"p-{employee.pk}-view_cost": "on"})
+        self.assertRedirects(response, f"/access/?group={employee.pk}")
+        self.assertEqual(set(employee.permissions.values_list("codename", flat=True)), {"view_cost"})
+        self.assertEqual(set(admin.permissions.values_list("codename", flat=True)), before)
 
     def test_grant_and_remove_a_page(self):
         self.client.post("/access/", self.matrix_post({("Employee", "view_cost"): True,

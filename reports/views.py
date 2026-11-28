@@ -517,14 +517,16 @@ def access(request):
                                           f"removed {', '.join(sorted(removed))}" if removed else "") if part)
                 )[:300])
         messages.success(request, f"Access saved for {', '.join(changed)}." if changed else "Nothing changed.")
-        return redirect("access")
+        return redirect(f"{reverse('access')}?group={shown.pop()}" if len(shown) == 1 else reverse("access"))
+    # One role or department is open at a time, so the others can't be changed by accident.
+    selected = next((g for g in groups if str(g.pk) == request.GET.get("group")), None)
     members = {g.pk: g.user_set.count() for g in groups}
-    matrix = [(section, [(code, label, [(g, code in held[g.pk], g.name == "Administrator" and code in LOCKED)
-                                        for g in groups]) for code, label in items])
-              for section, items in PERM_ROWS]
-    columns = [(g, members[g.pk], g.name in ROLES) for g in groups]
-    return render(request, "reports/access.html", {"groups": groups, "columns": columns, "matrix": matrix,
-                                                   "form": DepartmentForm()})
+    columns = [(g, members[g.pk], g.name in ROLES, len(held[g.pk])) for g in groups]
+    rows = selected and [(section, [(code, label, code in held[selected.pk],
+                                     selected.name == "Administrator" and code in LOCKED) for code, label in items])
+                         for section, items in PERM_ROWS]
+    return render(request, "reports/access.html", {"columns": columns, "selected": selected, "rows": rows,
+                                                   "total": len(perms), "form": DepartmentForm()})
 
 
 @access_required("reports.manage_access")
@@ -534,7 +536,8 @@ def department_add(request):
     if form.is_valid():
         group = form.save()
         record(request, "change", user=request.user, detail=f"Added department {group.name}")
-        messages.success(request, f"Department {group.name} added. Tick the pages it may open below.")
+        messages.success(request, f"Department {group.name} added. Switch on the pages it may open.")
+        return redirect(f"{reverse('access')}?group={group.pk}")
     else:
         messages.error(request, " ".join(e for errors in form.errors.values() for e in errors))
     return redirect("access")
