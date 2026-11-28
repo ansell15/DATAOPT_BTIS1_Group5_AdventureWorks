@@ -13,7 +13,7 @@
     <label class="search">{% include "reports/icon.html" with name="search" %}<span class="sr-only">Search saved views</span><input type="search" data-search placeholder="Search saved views" autocomplete="off"></label>
     <span class="count" data-count></span>
   </div>
-  <div class="table-scroll"><table class="data">
+  <div><table class="data">{# no scroll box: it would cut off the Rename menu #}
     <thead><tr><th scope="col">Name</th><th scope="col">Page</th><th scope="col">Year</th><th scope="col">Saved</th><th scope="col"><span class="sr-only">Actions</span></th></tr></thead>
     <tbody>{% for v in views %}
       <tr>

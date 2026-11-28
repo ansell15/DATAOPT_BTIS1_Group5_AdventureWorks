@@ -138,6 +138,8 @@ section.card { scroll-margin-top: 190px; }
 .line-legend span { display: inline-flex; align-items: center; gap: 7px; }
 .chart-box { position: relative; flex: 1; min-height: 260px; }
 .chart-card .chart-box { flex: 1 1 auto; }
+.chart-card .chart-box-fixed { flex: none; }
+.chart-note { margin: 14px 0 0; padding: 10px 12px; border-radius: 10px; background: var(--hover); color: var(--text-2); font-size: 13px; line-height: 1.5; }
 .chart-box-short { flex: none !important; min-height: 0; height: 190px; margin-bottom: 18px; }
 .empty-note { margin: auto 0; padding: 24px 0; color: var(--muted); font-size: 13px; text-align: center; }
 

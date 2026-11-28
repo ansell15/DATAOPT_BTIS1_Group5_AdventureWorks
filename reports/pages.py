@@ -19,7 +19,7 @@ PAGES = {
 FINANCE_LIMITS = [
     "No returns, refunds or cancellations exist in the data, so loss covers discounts, sales below cost and scrap only.",
     "No operating expenses (salaries, rent), so net profit is not calculated.",
-    "64 of 121,317 sold lines have no product cost for their order date; they are left out of cost and margin figures.",
+    "Across all years, 64 of 121,317 sold lines have no product cost for their order date; they are left out of cost and margin figures.",
     "Scrap is recorded in units only; any money value would be an estimate at standard cost, so none is shown.",
     "Planned cost equals actual cost on all 67,131 WorkOrderRouting records, so cost variance is 0.00 everywhere.",
 ]
@@ -50,14 +50,16 @@ CHARTS = {
     "RL1": {"title": "Monthly discounts given (all on reseller orders)", "type": "line",
             "x": ("SalesYear", "SalesMonth"), "y": "Discounts_USD"},
     "RL2": {"title": "Below-cost shortfall by month", "type": "line", "x": "OrderDate", "month": True,
-            "y": "BelowCostShortfall_USD"},
+            "y": "BelowCostShortfall_USD", "fill_months": True},
     "RL4": {"title": "Top 10 products by below-cost shortfall", "type": "bar", "x": "ProductName",
             "y": "BelowCostShortfall_USD", "horizontal": True, "top": 10},
     # top drops offers with no discount (No Discount itself).
     "RL5": {"title": "Discounts by special offer", "type": "bar", "x": "SpecialOfferDescription",
             "y": "Discounts_USD", "horizontal": True, "top": 20, "x_title": "Special offer"},
     "Co1": {"title": "Planned vs actual production cost by year", "type": "bar",
-            "x": "ProductionYear", "y": ["PlannedCost_USD", "ActualCost_USD"], "y_title": "Cost (USD)"},
+            "x": "ProductionYear", "y": ["PlannedCost_USD", "ActualCost_USD"], "y_title": "Cost (USD)",
+            "note": "The two bars are the same height every year: AdventureWorks2019 records the same planned and actual "
+                    "routing cost on every work order, so the variance is $0.00. That is what the data says, not a chart error."},
     "Co2": {"title": "Scrapped units by reason", "type": "bar", "x": "ScrapReason", "y": "ScrapQuantity_Units",
             "unit": "count", "horizontal": True, "sort": True},
     # By rejected units, not rate: a vendor with 9 rejects out of 153 would otherwise top the list.
@@ -116,6 +118,17 @@ def build_chart(spec, columns, rows):
             if name not in names:
                 names.append(name)
             cells[name] = cells.get(name, 0.0) + _number(row[index[y]])
+    if spec.get("fill_months") and totals:
+        # A month with no rows is a real 0, so a line doesn't join straight across it.
+        first, last = min(totals), max(totals)
+        year, month, filled = int(first[:4]), int(first[5:7]), {}
+        while True:
+            key = f"{year}-{month:02d}"
+            filled[key] = totals.get(key, {})
+            if key == last:
+                break
+            year, month = (year + 1, 1) if month == 12 else (year, month + 1)
+        totals = filled
     if spec.get("normalize"):
         # Each label's series as a percentage of that label's total (a 100% stacked bar).
         for cells in totals.values():
@@ -137,7 +150,9 @@ def build_chart(spec, columns, rows):
         "title": spec["title"], "type": spec["type"],
         "unit": "percent" if spec.get("normalize") else spec.get("unit", "usd"),
         "y_title": spec.get("y_title", y_title), "x_title": spec.get("x_title") or ("Month" if month else column_label(xs[0])),
-        "horizontal": spec.get("horizontal", False), "stacked": spec.get("stacked", False),
+        "horizontal": spec.get("horizontal", False), "stacked": spec.get("stacked", False), "note": spec.get("note", ""),
+        # Columns keep their own height instead of stretching to a taller chart beside them.
+        "fixed": spec["type"] == "bar" and not spec.get("horizontal"),
         "labels": labels,
         "datasets": [{"label": n, "data": [round(totals[label].get(n, 0.0), 2) for label in labels]} for n in names],
         # The parts with their figures, listed under a segmented bar.

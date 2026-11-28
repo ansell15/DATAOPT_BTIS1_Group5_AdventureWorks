@@ -274,8 +274,11 @@ def module_report(name, year=None, only=None):
     for code, title, note, sql in module["queries"]:
         if only and code != only:
             continue
-        columns, rows = run(*year_filtered(sql, year, module["rules"]))
-        sections.append({"code": code, "title": title, "note": note, "sql": sql, "columns": columns,
+        query, params = year_filtered(sql, year, module["rules"])
+        columns, rows = run(query, params)
+        # The SQL shown on the page is the one that ran, with the year written in place of each %s.
+        sections.append({"code": code, "title": title, "note": note, "sql": query.replace("%s", str(year)) if params else sql,
+                         "columns": columns,
                          "rows": rows, "by_year": bool(pattern.search(sql))})
     return sections
 

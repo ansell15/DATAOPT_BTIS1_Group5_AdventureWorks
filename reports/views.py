@@ -138,7 +138,7 @@ def connection_check(request):
 HOME_PAGES = [("reports.view_sales", "sales"), ("reports.view_customers", "customers"),
               ("reports.view_revenue_loss", "revenue_loss"), ("reports.view_cost", "cost"),
               ("reports.view_kpitarget", "kpi_targets"), ("reports.manage_users", "users"),
-              ("reports.view_auditlog", "audit_log")]
+              ("reports.manage_access", "access"), ("reports.view_auditlog", "audit_log")]
 
 
 def _metric_text(metric, value):
@@ -416,15 +416,24 @@ def users(request):
     people = []
     for u in User.objects.prefetch_related("groups").order_by("username"):
         names = [g.name for g in u.groups.all()]
-        people.append({"u": u, "role": user_role(u) or "—",
+        people.append({"u": u, "role": user_role(u) or "—", "protected": _protected_from(request.user, u),
                        "departments": ", ".join(sorted(n for n in names if n not in ROLES)) or "—"})
     return render(request, "reports/users.html", {"people": people, "roles": ROLES,
                                                   "departments": Group.objects.exclude(name__in=ROLES)})
 
 
+def _protected_from(editor, person):
+    """What stops `editor` changing `person` ("" if nothing): only a superuser changes a superuser, and only an
+    Administrator changes an Administrator, so managing users can't be used to take over a higher account."""
+    if person.is_superuser and not editor.is_superuser:
+        return "Superuser"
+    if user_role(person) == "Administrator" and user_role(editor) != "Administrator":
+        return "Administrator"
+    return ""
+
+
 def _check_can_manage(request, person):
-    """Only a superuser may change a superuser, so managing users can't be used to take over the top account."""
-    if person is not None and person.is_superuser and not request.user.is_superuser:
+    if person is not None and _protected_from(request.user, person):
         raise PermissionDenied
 
 
@@ -441,7 +450,8 @@ def _keeps_user_management(form):
 def user_edit(request, pk=None):
     person = get_object_or_404(User, pk=pk) if pk else None
     _check_can_manage(request, person)
-    form = UserForm(request.POST or None, instance=person)
+    # Only an Administrator may hand out the Administrator role.
+    form = UserForm(request.POST or None, instance=person, allow_admin=user_role(request.user) == "Administrator")
     if request.method == "POST" and form.is_valid():
         if person == request.user and not form.cleaned_data["is_active"]:
             form.add_error("is_active", "You can't deactivate your own account.")

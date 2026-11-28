@@ -1321,3 +1321,73 @@ class ReviewFixesPR3Tests(TestCase):
         root = make_user("root", is_superuser=True)
         self.client.force_login(make_user("adm", "Administrator"))
         self.assertNotContains(self.client.get("/users/"), f"/users/{root.pk}/delete/")
+
+
+class GeminiReviewTests(TestCase):
+    """Fixes from the PR3 review: Administrator accounts, saved views menu, SQL shown, charts, home page."""
+    databases = {"default"}
+
+    def setUp(self):
+        ensure_role_groups()
+        hr = make_department("HR", "manage_users")
+        self.hr = make_user("hr1")
+        self.hr.groups.add(hr)
+        self.admin = make_user("adm", "Administrator")
+
+    def test_user_manager_who_is_not_an_administrator_cannot_hand_out_administrator(self):
+        self.client.force_login(self.hr)
+        self.assertNotContains(self.client.get("/users/new/"), 'value="Administrator"')
+        response = self.client.post("/users/new/", {"username": "sneaky", "password": "longenough1",
+                                                    "role": "Administrator", "is_active": "on"})
+        self.assertEqual(response.status_code, 200)
+        self.assertFalse(User.objects.filter(username="sneaky").exists())
+
+    def test_user_manager_who_is_not_an_administrator_cannot_edit_an_administrator(self):
+        self.client.force_login(self.hr)
+        self.assertEqual(self.client.get(f"/users/{self.admin.pk}/").status_code, 403)
+        self.assertEqual(self.client.post(f"/users/{self.admin.pk}/delete/").status_code, 403)
+        self.assertNotContains(self.client.get("/users/"), f'href="/users/{self.admin.pk}/"')
+
+    def test_administrator_can_still_hand_out_administrator(self):
+        self.client.force_login(self.admin)
+        self.client.post("/users/new/", {"username": "boss2", "password": "longenough1",
+                                         "role": "Administrator", "is_active": "on"})
+        self.assertEqual(user_role(User.objects.get(username="boss2")), "Administrator")
+
+    def test_saved_views_table_has_no_scroll_box_to_cut_off_the_rename_menu(self):
+        manager = make_user("m1", "Manager")
+        SavedFilter.objects.create(user=manager, page="sales", name="2013 view", year=2013)
+        self.client.force_login(manager)
+        response = self.client.get("/saved-views/")
+        self.assertContains(response, "Rename")
+        self.assertNotContains(response, 'class="table-scroll"')
+
+    def test_user_with_only_roles_and_access_lands_on_that_page(self):
+        person = make_user("rbac1")
+        person.groups.add(make_department("Security", "manage_access"))
+        self.client.force_login(person)
+        self.assertRedirects(self.client.get("/"), "/access/")
+
+
+class GeminiReviewChartTests(SimpleTestCase):
+    def test_shown_sql_is_the_year_filtered_query_that_ran(self):
+        with patch("reports.queries.run", return_value=([], [])):
+            s = q.module_report("sales", 2013, only="S1")[0]
+            self.assertIn("YEAR(OrderDate) = 2013", s["sql"])
+            self.assertNotIn("%s", s["sql"])
+            self.assertNotIn("= 2013", q.module_report("sales", None, only="S1")[0]["sql"])
+
+    def test_months_with_no_rows_become_zero_when_asked(self):
+        from datetime import date
+        spec = {"title": "t", "type": "line", "x": "d", "month": True, "y": "v", "fill_months": True}
+        chart = build_chart(spec, ["d", "v"], [(date(2011, 11, 3), 5), (date(2012, 2, 1), 7)])
+        self.assertEqual(chart["labels"], ["2011-11", "2011-12", "2012-01", "2012-02"])
+        self.assertEqual(chart["datasets"][0]["data"], [5, 0, 0, 7])
+
+    def test_columns_keep_their_height_and_co1_explains_equal_bars(self):
+        from reports.pages import CHARTS
+        rows = [(2012, 10.0, 10.0)]
+        chart = build_chart(CHARTS["Co1"], ["ProductionYear", "PlannedCost_USD", "ActualCost_USD"], rows)
+        self.assertTrue(chart["fixed"])
+        self.assertIn("variance is $0.00", chart["note"])
+        self.assertFalse(build_chart(CHARTS["Co2"], ["ScrapReason", "ScrapQuantity_Units"], [("x", 1)])["fixed"])

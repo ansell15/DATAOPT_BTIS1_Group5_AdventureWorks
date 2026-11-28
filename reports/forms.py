@@ -19,8 +19,10 @@ class UserForm(forms.ModelForm):
         fields = ["username", "first_name", "last_name", "email", "is_active"]
         labels = {"is_active": "Active (can sign in)"}
 
-    def __init__(self, *args, **kwargs):
+    def __init__(self, *args, allow_admin=True, **kwargs):
         super().__init__(*args, **kwargs)
+        if not allow_admin:
+            self.fields["role"].choices = [c for c in self.fields["role"].choices if c[0] != "Administrator"]
         self.fields["departments"].queryset = Group.objects.exclude(name__in=ROLES).order_by("name")
         if self.instance.pk:
             groups = self.instance.groups.all()
