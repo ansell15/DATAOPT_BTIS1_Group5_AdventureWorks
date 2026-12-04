@@ -15,7 +15,14 @@ SECRET_KEY = os.environ.get("DJANGO_SECRET_KEY", "dev-only-change-me")
 # Off unless .env says DJANGO_DEBUG=1: with it off, errors show the app's own pages instead of Django's
 # technical page with settings and code.
 DEBUG = os.environ.get("DJANGO_DEBUG", "0") == "1"
-ALLOWED_HOSTS = ["127.0.0.1", "localhost"]
+# The published site's domain(s) come from DJANGO_ALLOWED_HOSTS, e.g. "awreports-group5.azurewebsites.net".
+_public_hosts = [h.strip() for h in os.environ.get("DJANGO_ALLOWED_HOSTS", "").split(",") if h.strip()]
+ALLOWED_HOSTS = ["127.0.0.1", "localhost", *_public_hosts]
+CSRF_TRUSTED_ORIGINS = [f"https://{h}" for h in _public_hosts]
+if _public_hosts:
+    # The host ends HTTPS in front of the app and says so in this header; cookies then only travel over HTTPS.
+    SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
+    SESSION_COOKIE_SECURE = CSRF_COOKIE_SECURE = True
 
 INSTALLED_APPS = [
     "django.contrib.admin",
@@ -57,7 +64,8 @@ DATABASES = {
     # Our own data: users, roles, saved filters, notes, KPI targets.
     "default": {
         "ENGINE": "django.db.backends.sqlite3",
-        "NAME": BASE_DIR / "db.sqlite3",
+        # On the host, DJANGO_DB_PATH points outside the code folder so a redeploy doesn't wipe it.
+        "NAME": os.environ.get("DJANGO_DB_PATH") or BASE_DIR / "db.sqlite3",
     },
     # AdventureWorks, read only through the aw_app login.
     "adventureworks": {
