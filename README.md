@@ -6,6 +6,19 @@ filterable tables and CSV and PNG downloads. Access is role-based (4 roles plus 
 an audit log records sign-ins, pages opened, denials, downloads and changes. AdventureWorks is read only: the
 app connects as the `aw_app` login, which can't write.
 
+## Live site
+
+Published on Microsoft Azure: **https://group5-adventureworks.azurewebsites.net**
+
+- The website runs on Azure App Service (Linux, Python 3.12) and starts with `startup.sh`, which sets up the
+  app's own SQLite database and runs gunicorn.
+- AdventureWorks2019 is hosted on Azure SQL Database (serverless). The app still reads it only through the
+  read-only `aw_app` login. The database pauses after an hour without use, so the first page after a pause can
+  take about a minute to load.
+- Settings come from the App Service configuration: `DJANGO_ALLOWED_HOSTS`, `DJANGO_SECRET_KEY`,
+  `DJANGO_DB_PATH`, `AW_HOST`, `AW_NAME`, `AW_USER`, `AW_PASSWORD` and `DEMO_PASSWORD`.
+- Demo sign-ins are the same usernames as below; the password is shared with the instructor separately.
+
 ## Setup (Windows)
 
 Needs Python 3.13, SQL Server with AdventureWorks2019 restored, ODBC Driver 18 for SQL Server, and the
