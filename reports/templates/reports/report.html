@@ -1,0 +1,49 @@
+{% extends "base.html" %}
+{% load static %}
+{% block title %}{{ heading }}{% endblock %}
+{% block head %}<script src="{% static 'reports/chart.umd.min.js' %}"></script>{% endblock %}
+{% block band %}{% include "reports/_band.html" %}{% endblock %}
+{% block content %}
+<section class="card kpi-strip" aria-label="Key figures">
+  {% for k in kpis %}<div class="kpi"><p class="kpi-label">{{ k.label }}</p><p class="kpi-value">{{ k.value }}</p><p class="kpi-sub">{{ k.sub }}</p></div>{% endfor %}
+</section>
+
+{% if charts %}
+<div class="chart-grid">
+  {% for s in charts %}{% include "reports/_chart.html" %}{% endfor %}
+</div>
+{% endif %}
+
+<nav class="jump" aria-label="Tables on this page">Tables:
+  {% for s in sections %}<a href="#{{ s.code }}">{{ s.code }}</a>{% endfor %}
+  {% if notes is not None %}<a href="#notes">Notes</a>{% endif %}
+  {% if limitations %}<a href="#limitations">Limitations</a>{% endif %}
+</nav>
+
+{% for s in sections %}
+<section class="card" id="{{ s.code }}" data-table>
+  <div class="card-head">
+    <div>
+      <h2 class="card-title"><span class="badge">{{ s.code }}</span> {{ s.title }}</h2>
+      {% if s.note %}<p>{{ s.note }}</p>{% endif %}
+    </div>
+    <span class="chip">{% if year and not s.by_year %}All years · not dated{% else %}{{ period }}{% endif %}</span>
+  </div>
+  {% if s.rows %}
+  {% include "reports/_table.html" with t=s.table code=s.code %}
+  {% if s.total_rows > s.table.rows|length %}<p class="footnote">Showing the {{ s.table.rows|length }} largest of {{ s.total_rows|floatformat:"0g" }} rows. The CSV download has all of them.</p>{% endif %}
+  {% else %}<p class="empty-note">No rows for {{ period }}.</p>{% endif %}
+  <details class="sql"><summary>Show the SQL behind {{ s.code }}</summary><pre class="code">{{ s.sql }}</pre></details>
+</section>
+{% endfor %}
+
+{% include "reports/_notes.html" %}
+
+{% if limitations %}
+<section class="card" id="limitations">
+  <div class="card-head"><div><h2>Limitations</h2><p>From the limitations log in the master document</p></div></div>
+  <ul class="limits">{% for item in limitations %}<li>{{ item }}</li>{% endfor %}</ul>
+</section>
+{% endif %}
+<p class="footnote">Every figure is read live from AdventureWorks2019 through the read-only aw_app login. Amounts are in USD as stored. Hover a chart for exact values.</p>
+{% endblock %}

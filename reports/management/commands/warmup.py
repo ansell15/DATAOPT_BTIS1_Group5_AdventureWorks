@@ -12,9 +12,11 @@ class Command(BaseCommand):
             "over a minute while it reloads the data; run this before a demo so no page is the slow one.")
 
     def handle(self, *args, **options):
-        steps = [(code, partial(queries.run, sql)) for code, _, _, sql in queries.SALES + queries.CUSTOMERS]
+        steps = [(f"{name}: all years", partial(queries.module_report, name)) for name in queries.MODULES]
         steps.append(("Dashboard, all years", partial(queries.dashboard_data, None)))
         steps += [(f"Dashboard, {year}", partial(queries.dashboard_data, year)) for year in queries.YEARS]
+        steps.append(("Report totals, all years", queries.order_totals))
+        steps.append(("KPI target actuals", queries.yearly_totals))
         started = time.perf_counter()
         for label, step in steps:
             began = time.perf_counter()

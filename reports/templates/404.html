@@ -1,0 +1,12 @@
+{% extends "base.html" %}
+{% block title %}Page not found{% endblock %}
+{% block content %}
+<div class="card empty-state">
+  <div class="empty-icon">{% include "reports/icon.html" with name="alert" %}</div>
+  <p class="eyebrow">Error 404</p>
+  <h1>Page not found</h1>
+  <p>There is no page at this address.</p>
+  <p class="note">Check the address, or use the menu at the top.</p>
+  <a class="btn btn-ghost" href="/">Go to the start page</a>
+</div>
+{% endblock %}

@@ -1,0 +1,40 @@
+{# Notes on a report page. Shown to roles that may view notes; the buttons follow the add, edit and delete rights. #}
+{% if notes is not None %}
+<section class="card" id="notes">
+  <div class="card-head"><div><h2>Notes</h2><p>What managers and supervisors concluded from this page</p></div></div>
+  {% for n in notes %}
+  <article class="note">
+    <header><b>{{ n.author.username|default:"(deleted user)" }}</b><span>{{ n.created_at|date:"M j, Y g:i a" }}{% if n.updated_at|date:"YmdHi" != n.created_at|date:"YmdHi" %} · edited{% endif %}</span></header>
+    <p>{{ n.text|linebreaksbr }}</p>
+    {% if perms.reports.change_reportnote or perms.reports.delete_reportnote %}
+    <div class="note-actions">
+      {% if perms.reports.change_reportnote %}
+      <details><summary class="link">Edit</summary>
+        <form method="post" action="{% url 'note_edit' n.pk %}">{% csrf_token %}
+          <input type="hidden" name="next" value="{{ request.get_full_path }}">
+          <label class="sr-only" for="note-{{ n.pk }}">Edit note</label>
+          <textarea id="note-{{ n.pk }}" name="text" rows="3" maxlength="1000" required>{{ n.text }}</textarea>
+          <button class="btn btn-primary btn-sm" type="submit">Save note</button>
+        </form>
+      </details>
+      {% endif %}
+      {% if perms.reports.delete_reportnote %}
+      <form method="post" action="{% url 'note_delete' n.pk %}" onsubmit="return confirm('Delete this note?');">{% csrf_token %}
+        <input type="hidden" name="next" value="{{ request.get_full_path }}">
+        <button class="link danger" type="submit">Delete</button>
+      </form>
+      {% endif %}
+    </div>
+    {% endif %}
+  </article>
+  {% empty %}<p class="empty-note">No notes on this page yet.</p>{% endfor %}
+  {% if note_form %}
+  <form class="note-form" method="post" action="{% url 'note_add' page_key %}">{% csrf_token %}
+    <input type="hidden" name="next" value="{{ request.get_full_path }}">
+    <label class="sr-only" for="new-note">New note</label>
+    <textarea id="new-note" name="text" rows="3" maxlength="1000" required placeholder="What did you notice in this report?"></textarea>
+    <button class="btn btn-primary btn-sm" type="submit">{% include "reports/icon.html" with name="plus" %} Add note</button>
+  </form>
+  {% endif %}
+</section>
+{% endif %}

@@ -1,0 +1,39 @@
+{% extends "base.html" %}
+{% block title %}User management{% endblock %}
+{% block band %}
+<div class="band-row">
+  <div><h1>User management</h1><p class="band-sub">Add people, give each one a role and departments, reset passwords and deactivate accounts</p></div>
+  <div class="band-tools"><a class="btn btn-band" href="{% url 'user_add' %}">{% include "reports/icon.html" with name="plus" %} Add user</a></div>
+</div>
+{% endblock %}
+{% block content %}
+<section class="card" data-table>
+  <div class="card-head"><div><h2>Users</h2><p>What each role and department may open is set on <a href="{% url 'access' %}">Roles and access</a>.</p></div></div>
+  <div class="table-tools">
+    <label class="search">{% include "reports/icon.html" with name="search" %}<span class="sr-only">Search users</span><input type="search" data-search placeholder="Search name or username" autocomplete="off"></label>
+    <label><span class="sr-only">Filter by role</span><select class="select" data-col="2"><option value="">Role: all</option>{% for r in roles %}<option>{{ r }}</option>{% endfor %}<option>—</option></select></label>
+    <label><span class="sr-only">Filter by status</span><select class="select" data-col="4"><option value="">Status: all</option><option>Active</option><option>Inactive</option></select></label>
+    <span class="count" data-count></span>
+  </div>
+  <div class="table-scroll"><table class="data">
+    <thead><tr><th scope="col">Username</th><th scope="col">Name</th><th scope="col">Role</th><th scope="col">Departments</th><th scope="col">Status</th><th scope="col">Last sign-in</th><th scope="col"><span class="sr-only">Actions</span></th></tr></thead>
+    <tbody>{% for p in people %}
+      <tr>
+        <td class="strong">{{ p.u.username }}</td>
+        <td>{{ p.u.get_full_name|default:"—" }}</td>
+        <td>{{ p.role }}</td>
+        <td class="soft">{{ p.departments }}</td>
+        <td><span class="pill {% if p.u.is_active %}pill-ok{% else %}pill-off{% endif %}">{% if p.u.is_active %}Active{% else %}Inactive{% endif %}</span></td>
+        <td class="soft">{{ p.u.last_login|date:"M j, Y g:i a"|default:"Never" }}</td>
+        <td><div class="row-actions">
+          {% if p.protected %}<span class="muted">{{ p.protected }}</span>{% else %}
+          <a class="btn btn-ghost btn-sm" href="{% url 'user_edit' p.u.pk %}">Edit</a>
+          {% if p.u != user %}<form method="post" action="{% url 'user_delete' p.u.pk %}" onsubmit="return confirm('Delete {{ p.u.username|escapejs }}? Their audit log entries are kept.');">{% csrf_token %}<button class="btn btn-danger btn-sm" type="submit">Delete</button></form>{% endif %}{% endif %}
+        </div></td>
+      </tr>{% endfor %}
+    </tbody>
+  </table></div>
+  <p class="empty-note" data-empty hidden>No user matches the search or filters.</p>
+</section>
+<p class="footnote">Every change here is recorded in the audit log. You can't delete or deactivate your own account.</p>
+{% endblock %}

@@ -1,0 +1,53 @@
+{% extends "base.html" %}
+{% block title %}Roles and access{% endblock %}
+{% block band %}
+<div class="band-row">
+  <div><h1>Roles and access (RBAC)</h1><p class="band-sub">Choose a role or department, then switch on what it may open or change. Every page checks this on the server.</p></div>
+</div>
+{% endblock %}
+{% block content %}
+<section class="card">
+  <div class="card-head"><div><h2>Roles and departments</h2><p>Open one to see and change what it may do. Only the one you open can change. A person can open a page if their role or any of their departments allows it.</p></div></div>
+  <div class="table-wrap"><table class="data access-list">
+    <thead><tr><th scope="col">Name</th><th scope="col">Type</th><th scope="col" class="num">Users</th><th scope="col">Permissions on</th><th scope="col"><span class="sr-only">Actions</span></th></tr></thead>
+    <tbody>{% for g, count, is_role, on in columns %}
+      <tr{% if g == selected %} class="is-open"{% endif %}><td class="strong">{{ g.name }}</td><td>{% if is_role %}Role{% else %}Department{% endif %}</td><td class="num">{{ count }}</td>
+        <td><span class="pill {% if on %}pill-ok{% else %}pill-off{% endif %}">{{ on }} of {{ total }}</span></td>
+        <td><div class="row-actions">{% if g == selected %}<a class="btn btn-ghost btn-sm" href="{% url 'access' %}">Close</a>{% else %}<a class="btn btn-ghost btn-sm" href="?group={{ g.pk }}#edit" aria-label="Edit access for {{ g.name }}">Edit access</a>{% endif %}</div></td></tr>
+    {% endfor %}</tbody>
+  </table></div>
+</section>
+
+{% if selected %}
+<section class="card" id="edit">
+  <div class="card-head"><div><h2>Access for {{ selected.name }}</h2><p>{% for g, count, is_role, on in columns %}{% if g == selected %}{% if is_role %}Role{% else %}Department{% endif %} · {{ count }} user{{ count|pluralize }}{% endif %}{% endfor %}. Switch on what it may open or change, then save.</p></div></div>
+  <form method="post">{% csrf_token %}
+    <input type="hidden" name="groups" value="{{ selected.pk }}">
+    <div class="perm-sections">{% for section, items in rows %}
+      <fieldset class="perm-group"><legend>{{ section }}</legend>
+        {% for code, label, on, locked in items %}
+        <label class="perm-row"><span>{{ label }}{% if locked %} <small class="muted">always on, so no one is locked out</small>{% endif %}</span>
+          <input type="checkbox" role="switch" name="p-{{ selected.pk }}-{{ code }}"{% if on or locked %} checked{% endif %}{% if locked %} disabled{% endif %}></label>
+        {% endfor %}
+      </fieldset>
+    {% endfor %}</div>
+    <div class="form-actions"><button class="btn btn-primary" type="submit">Save access for {{ selected.name }}</button><a class="btn btn-ghost" href="{% url 'access' %}">Cancel</a><span class="muted">Changes are recorded in the audit log.</span></div>
+  </form>
+</section>
+{% endif %}
+
+<section class="card">
+  <div class="card-head"><div><h2>Departments</h2><p>Groups of people beyond the 4 roles, for example store staff or a finance team. Add one, then open it above to switch on its pages and add people in <a href="{% url 'users' %}">User management</a>.</p></div></div>
+  <form method="post" action="{% url 'department_add' %}" class="inline-form">{% csrf_token %}
+    <div class="field"><label for="{{ form.name.id_for_label }}">{{ form.name.label }}</label>{{ form.name }}</div>
+    <button class="btn btn-primary" type="submit">{% include "reports/icon.html" with name="plus" %} Add department</button>
+  </form>
+  <div class="table-wrap" style="margin-top: 18px"><table class="data">
+    <thead><tr><th scope="col">Department</th><th scope="col" class="num">Users</th><th scope="col"><span class="sr-only">Actions</span></th></tr></thead>
+    <tbody>{% for g, count, is_role, on in columns %}{% if not is_role %}
+      <tr><td class="strong">{{ g.name }}</td><td class="num">{{ count }}</td>
+        <td><div class="row-actions"><form method="post" action="{% url 'department_delete' g.pk %}" onsubmit="return confirm('Delete the {{ g.name|escapejs }} department? Its members keep their role.');">{% csrf_token %}<button class="btn btn-danger btn-sm" type="submit">Delete</button></form></div></td></tr>
+    {% endif %}{% endfor %}</tbody>
+  </table></div>
+</section>
+{% endblock %}

@@ -1,0 +1,36 @@
+{% extends "base.html" %}
+{% block title %}My saved views{% endblock %}
+{% block band %}
+<div class="band-row">
+  <div><h1>My saved views</h1><p class="band-sub">Your own named views of the report pages. No one else can see or change them.</p></div>
+</div>
+{% endblock %}
+{% block content %}
+<section class="card" data-table>
+  <div class="card-head"><div><h2>Saved views</h2><p>Save a view from the Saved views button at the top of any report page.</p></div></div>
+  {% if views %}
+  <div class="table-tools">
+    <label class="search">{% include "reports/icon.html" with name="search" %}<span class="sr-only">Search saved views</span><input type="search" data-search placeholder="Search saved views" autocomplete="off"></label>
+    <span class="count" data-count></span>
+  </div>
+  <div><table class="data">{# no scroll box: it would cut off the Rename menu #}
+    <thead><tr><th scope="col">Name</th><th scope="col">Page</th><th scope="col">Year</th><th scope="col">Saved</th><th scope="col"><span class="sr-only">Actions</span></th></tr></thead>
+    <tbody>{% for v in views %}
+      <tr>
+        <td class="strong"><a href="{{ v.url }}">{{ v.name }}</a></td><td>{{ v.get_page_display }}</td><td>{{ v.year|default:"All years" }}</td>
+        <td class="soft">{{ v.created_at|date:"M j, Y" }}</td>
+        <td><div class="row-actions">
+          <details class="menu"><summary class="btn btn-ghost btn-sm">Rename</summary>
+            <div class="menu-panel"><form method="post">{% csrf_token %}<input type="hidden" name="id" value="{{ v.pk }}">
+              <label>New name<input name="name" value="{{ v.name }}" maxlength="60" required></label>
+              <button class="btn btn-primary btn-sm" type="submit">Save</button></form></div>
+          </details>
+          <form method="post" onsubmit="return confirm('Delete this saved view?');">{% csrf_token %}<input type="hidden" name="id" value="{{ v.pk }}"><input type="hidden" name="name" value="{{ v.name }}"><button class="btn btn-danger btn-sm" type="submit" name="delete" value="1">Delete</button></form>
+        </div></td>
+      </tr>{% endfor %}
+    </tbody>
+  </table></div>
+  <p class="empty-note" data-empty hidden>No saved view matches the search.</p>
+  {% else %}<p class="empty-note">You haven't saved any views yet.</p>{% endif %}
+</section>
+{% endblock %}

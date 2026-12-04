@@ -1,0 +1,7 @@
+{# A KPI's progress against its target, for roles allowed to see targets. #}
+{% if p %}
+<div class="target">
+  <div class="progress{% if p.met %} met{% endif %}" role="img" aria-label="{{ p.pct }} of the {{ p.target }} target"><span style="width: {{ p.width|stringformat:'.1f' }}%"></span></div>
+  <p><span class="pill {% if p.met %}pill-ok{% else %}pill-warn{% endif %}">{% if p.met %}Target met{% else %}Below target{% endif %}</span> {{ p.pct }} of {{ p.target }}</p>
+</div>
+{% endif %}
