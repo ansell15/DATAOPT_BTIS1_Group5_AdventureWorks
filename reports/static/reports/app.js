@@ -14,7 +14,7 @@
     percent: v => v.toFixed(1) + "%",
   };
   const short = {
-    usd: v => Math.abs(v) >= 1e6 ? "$" + +(v / 1e6).toFixed(1) + "M" : Math.abs(v) >= 1e3 ? "$" + Math.round(v / 1e3) + "K" : "$" + Math.round(v),
+    usd: v => Math.abs(v) >= 1e6 ? "$" + +(v / 1e6).toFixed(1) + "M" : Math.abs(v) >= 1e3 ? "$" + +(v / 1e3).toFixed(Math.abs(v) < 1e4 ? 1 : 0) + "K" : "$" + Math.round(v),
     count: v => Math.abs(v) >= 1e3 ? +(v / 1e3).toFixed(1) + "K" : Math.round(v).toString(),
     percent: v => v + "%",
   };
@@ -114,7 +114,8 @@
       label: c => `${exact[unit](spec.horizontal ? c.parsed.x : c.parsed.y)}  ${c.dataset.label}`}};
     const options = {
       maintainAspectRatio: false, animation: matchMedia("(prefers-reduced-motion: reduce)").matches ? false : {duration: 600},
-      interaction: {mode: "index", intersect: false},
+      // On sideways bars the categories run down the chart, so hovering follows the mouse up and down.
+      interaction: {mode: "index", intersect: false, axis: spec.horizontal ? "y" : "x"},
       indexAxis: spec.horizontal ? "y" : "x",
       plugins: {legend: {display: !single, position: "top", align: "start",
                          labels: {usePointStyle: true, pointStyle: "circle", boxWidth: 8, boxHeight: 8, padding: 14}},
